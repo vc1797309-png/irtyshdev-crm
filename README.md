@@ -27,7 +27,7 @@ docker run --rm -p 8080:8080 \
 
 В Replit веб-интерфейс и API запускаются отдельными управляемыми сервисами; пути `/api/irtyshdev` и `/health` проходят через встроенный маршрутизатор.
 
-## Разработка
+## Проверка фронтенда
 
 Установите зависимости из корня репозитория:
 
@@ -35,14 +35,14 @@ docker run --rm -p 8080:8080 \
 pnpm install --frozen-lockfile
 ```
 
-В Replit сервисы запускаются workflow-процессами. Для проверки изменений используйте:
+Проверьте типы и production-сборку интерфейса:
 
 ```sh
 pnpm --filter @workspace/irtyshdev-crm run typecheck
-pnpm --filter @workspace/api-spec run codegen
+PORT=8080 BASE_PATH=/ pnpm --filter @workspace/irtyshdev-crm run build
 ```
 
-API-контракт хранится в `lib/api-spec/openapi.yaml`; типизированный React-клиент генерируется командой `pnpm --filter @workspace/api-spec run codegen`.
+Контракт API хранится в `lib/api-spec/openapi.yaml`, сгенерированный React-клиент включён в репозиторий. Для полноценного локального запуска сайта и API используйте Docker; в Replit веб-интерфейс и API запускаются отдельными управляемыми сервисами.
 
 ## Демонстрационные роли
 
