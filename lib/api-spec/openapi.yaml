@@ -1,0 +1,1284 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: materials
+    description: School stories, events, photographs, and library materials
+  - name: editors
+    description: Editor access
+  - name: storage
+    description: Uploaded public media
+  - name: crm
+    description: IrtyshDev CRM, property catalog and sales operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /materials:
+    get:
+      operationId: getMaterials
+      tags: [materials]
+      summary: List published school materials
+      parameters:
+        - name: section
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/MaterialSection"
+      responses:
+        "200":
+          description: Published materials, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Material"
+    post:
+      operationId: createMaterial
+      tags: [materials]
+      summary: Publish a school material
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaterialInput"
+      responses:
+        "201":
+          description: Published material
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Material"
+        "400":
+          description: Invalid material
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: Editor sign-in required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Editor access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /materials/summary:
+    get:
+      operationId: getSchoolSummary
+      tags: [materials]
+      summary: Get section counts and recent materials
+      responses:
+        "200":
+          description: Public school site summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchoolSummary"
+  /materials/{materialId}:
+    delete:
+      operationId: deleteMaterial
+      tags: [materials]
+      summary: Remove a published material
+      parameters:
+        - name: materialId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Material removed
+        "401":
+          description: Editor sign-in required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Editor access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: Material not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /editor/status:
+    get:
+      operationId: getEditorStatus
+      tags: [editors]
+      summary: Check whether the current user may publish materials
+      responses:
+        "200":
+          description: Editor status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditorStatus"
+  /storage/uploads/request-url:
+    post:
+      operationId: requestUploadUrl
+      tags: [storage]
+      summary: Request a short-lived upload URL
+      description: The file is uploaded directly to object storage after this request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadUrlRequest"
+      responses:
+        "200":
+          description: Upload URL and object path
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadUrlResponse"
+        "400":
+          description: Invalid file metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: Editor sign-in required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Editor access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /storage/objects/{objectId}:
+    get:
+      operationId: getStorageObject
+      tags: [storage]
+      summary: Read uploaded media
+      parameters:
+        - name: objectId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Uploaded image, video, or document
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Media not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/auth/session:
+    get:
+      operationId: getCrmSession
+      tags: [crm]
+      summary: Get current demo user session
+      responses:
+        "200":
+          description: Current user or anonymous session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmSession"
+  /irtyshdev/auth/demo-login:
+    post:
+      operationId: loginCrmDemo
+      tags: [crm]
+      summary: Sign in to a demo role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DemoLoginInput"
+      responses:
+        "200":
+          description: Signed-in demo user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmSession"
+        "401":
+          description: Invalid demo password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/auth/logout:
+    post:
+      operationId: logoutCrm
+      tags: [crm]
+      summary: End current session
+      responses:
+        "200":
+          description: Session ended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /irtyshdev/projects:
+    get:
+      operationId: getCrmProjects
+      tags: [crm]
+      summary: List real-estate projects
+      responses:
+        "200":
+          description: Projects in Omsk
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CrmProject"
+    post:
+      operationId: createCrmProject
+      tags: [crm]
+      summary: Add a residential or cottage project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrmProjectInput"
+      responses:
+        "201":
+          description: Created project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmProject"
+        "403":
+          description: Admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/projects/{projectId}:
+    patch:
+      operationId: updateCrmProject
+      tags: [crm]
+      summary: Update a project
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrmProjectUpdate"
+      responses:
+        "200":
+          description: Updated project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmProject"
+  /irtyshdev/properties:
+    get:
+      operationId: getCrmProperties
+      tags: [crm]
+      summary: Search property inventory
+      parameters:
+        - name: projectId
+          in: query
+          schema: { type: integer }
+        - name: propertyType
+          in: query
+          schema:
+            $ref: "#/components/schemas/PropertyType"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/PropertyStatus"
+        - name: rooms
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 6 }
+        - name: minArea
+          in: query
+          schema: { type: number, minimum: 0 }
+        - name: maxArea
+          in: query
+          schema: { type: number, minimum: 0 }
+        - name: minPrice
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: maxPrice
+          in: query
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: Filtered property inventory
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CrmProperty"
+    post:
+      operationId: createCrmProperty
+      tags: [crm]
+      summary: Add a property to inventory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PropertyInput"
+      responses:
+        "201":
+          description: Created property
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmProperty"
+        "401":
+          description: Sign-in required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/properties/{propertyId}:
+    get:
+      operationId: getCrmProperty
+      tags: [crm]
+      summary: Get property details and price history
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Property details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmPropertyDetail"
+        "404":
+          description: Property not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    patch:
+      operationId: updateCrmProperty
+      tags: [crm]
+      summary: Update a property
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PropertyUpdate"
+      responses:
+        "200":
+          description: Updated property
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmProperty"
+        "403":
+          description: Role is not allowed to update inventory
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/properties/bulk-index:
+    post:
+      operationId: bulkIndexPrices
+      tags: [crm]
+      summary: Apply price index to a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PriceIndexInput"
+      responses:
+        "200":
+          description: Updated prices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriceIndexResult"
+        "403":
+          description: Admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/presentations/property.pdf:
+    post:
+      operationId: createPropertyPresentation
+      tags: [crm]
+      summary: Download a property presentation as PDF
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PropertyPresentationInput"
+      responses:
+        "200":
+          description: Generated PDF offer
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /irtyshdev/documents/booking-contract:
+    post:
+      operationId: createBookingContract
+      tags: [crm]
+      summary: Generate a property booking contract PDF
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingContractInput"
+      responses:
+        "200":
+          description: Generated booking contract
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /irtyshdev/dashboard/summary:
+    get:
+      operationId: getCrmDashboardSummary
+      tags: [crm]
+      summary: Get role-aware sales dashboard metrics
+      responses:
+        "200":
+          description: Inventory, bookings, pipeline and activity summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+        "401":
+          description: Sign-in required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/bookings:
+    get:
+      operationId: getCrmBookings
+      tags: [crm]
+      summary: List active and recent bookings
+      responses:
+        "200":
+          description: Bookings visible to the current role
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CrmBooking"
+    post:
+      operationId: createCrmBooking
+      tags: [crm]
+      summary: Create an oral or paid booking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingInput"
+      responses:
+        "201":
+          description: Created booking
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmBooking"
+        "409":
+          description: Property is no longer available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/bookings/{bookingId}:
+    patch:
+      operationId: updateCrmBooking
+      tags: [crm]
+      summary: Extend, convert or release a booking
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingActionInput"
+      responses:
+        "200":
+          description: Updated booking
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmBooking"
+        "403":
+          description: Role is not allowed to manage this booking
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/clients:
+    get:
+      operationId: getCrmClients
+      tags: [crm]
+      summary: List clients visible to the current role
+      responses:
+        "200":
+          description: Clients with role-aware contact visibility
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CrmClient"
+  /irtyshdev/fixations:
+    get:
+      operationId: getCrmFixations
+      tags: [crm]
+      summary: List current client fixations
+      responses:
+        "200":
+          description: Client registrations visible to the current role
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClientFixation"
+    post:
+      operationId: createClientFixation
+      tags: [crm]
+      summary: Register a client to an agent for 30 days
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FixationInput"
+      responses:
+        "201":
+          description: Client assigned to the current agent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientFixation"
+        "409":
+          description: Client already assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FixationConflict"
+  /irtyshdev/fixations/check:
+    post:
+      operationId: checkClientFixation
+      tags: [crm]
+      summary: Check client uniqueness before registration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FixationInput"
+      responses:
+        "200":
+          description: Availability and non-sensitive conflict details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FixationCheck"
+  /irtyshdev/deals:
+    get:
+      operationId: getCrmDeals
+      tags: [crm]
+      summary: List deals for the sales pipeline
+      responses:
+        "200":
+          description: Deals visible to the current role
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CrmDeal"
+    post:
+      operationId: createCrmDeal
+      tags: [crm]
+      summary: Create a sales opportunity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DealInput"
+      responses:
+        "201":
+          description: Created deal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmDeal"
+  /irtyshdev/deals/{dealId}:
+    patch:
+      operationId: updateCrmDeal
+      tags: [crm]
+      summary: Move a deal through the sales pipeline
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DealUpdate"
+      responses:
+        "200":
+          description: Updated deal and activity history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmDeal"
+  /irtyshdev/analytics:
+    get:
+      operationId: getCrmAnalytics
+      tags: [crm]
+      summary: Get sales and partner analytics
+      responses:
+        "200":
+          description: Monthly sales analytics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmAnalytics"
+        "403":
+          description: Admin role required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/activities:
+    get:
+      operationId: getCrmActivities
+      tags: [crm]
+      summary: Get recent role-aware activity
+      responses:
+        "200":
+          description: Recent timeline events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CrmActivity"
+  /irtyshdev/leads:
+    post:
+      operationId: createCrmLead
+      tags: [crm]
+      summary: Submit a lead from the public catalog
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadInput"
+      responses:
+        "201":
+          description: Lead accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /irtyshdev/uploads:
+    post:
+      operationId: uploadCrmAsset
+      tags: [crm]
+      summary: Upload a property render or floor plan
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CrmAssetUpload"
+      responses:
+        "201":
+          description: Stored asset metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmAsset"
+        "400":
+          description: Unsupported file or file is larger than 8 MB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /irtyshdev/partners/lookup:
+    post:
+      operationId: lookupPartnerByInn
+      tags: [crm]
+      summary: Find company details by Russian INN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartnerLookupInput"
+      responses:
+        "200":
+          description: Company details from DaData or the Omsk demo fallback
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartnerCompany"
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    MaterialSection:
+      type: string
+      enum:
+        - photos
+        - videos
+        - pilgrimages
+        - events
+        - temple-lessons
+        - achievements
+        - first-steps
+        - library
+    MediaType:
+      type: string
+      enum: [image, video, document, link]
+    Material:
+      type: object
+      required: [id, title, description, section, mediaType, objectPath, externalUrl, createdAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        section:
+          $ref: "#/components/schemas/MaterialSection"
+        mediaType:
+          $ref: "#/components/schemas/MediaType"
+        objectPath:
+          type: [string, "null"]
+        externalUrl:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+    MaterialInput:
+      type: object
+      required: [title, section, mediaType]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 180
+        description:
+          type: string
+          maxLength: 5000
+        section:
+          $ref: "#/components/schemas/MaterialSection"
+        mediaType:
+          $ref: "#/components/schemas/MediaType"
+        objectPath:
+          type: string
+          maxLength: 600
+        externalUrl:
+          type: string
+          format: uri
+          maxLength: 2000
+    SchoolSummary:
+      type: object
+      required: [totalMaterials, sections, recent]
+      properties:
+        totalMaterials:
+          type: integer
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/SectionCount"
+        recent:
+          type: array
+          items:
+            $ref: "#/components/schemas/Material"
+    SectionCount:
+      type: object
+      required: [section, count]
+      properties:
+        section:
+          $ref: "#/components/schemas/MaterialSection"
+        count:
+          type: integer
+    EditorStatus:
+      type: object
+      required: [isEditor]
+      properties:
+        isEditor:
+          type: boolean
+    UploadUrlRequest:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        size:
+          type: integer
+          minimum: 1
+        contentType:
+          type: string
+          minLength: 1
+          maxLength: 150
+    UploadUrlResponse:
+      type: object
+      required: [uploadURL, objectPath]
+      properties:
+        uploadURL:
+          type: string
+          format: uri
+        objectPath:
+          type: string
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    OkResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+    CrmRole:
+      type: string
+      enum: [admin, manager, realtor]
+    CrmUser:
+      type: object
+      required: [id, email, name, role, agency]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/CrmRole" }
+        agency: { type: ["string", "null"] }
+    CrmSession:
+      type: object
+      required: [authenticated, user]
+      properties:
+        authenticated: { type: boolean }
+        user:
+          anyOf:
+            - $ref: "#/components/schemas/CrmUser"
+            - type: "null"
+    DemoLoginInput:
+      type: object
+      required: [role, password]
+      properties:
+        role: { $ref: "#/components/schemas/CrmRole" }
+        password: { type: string, minLength: 1, maxLength: 120 }
+    CrmProject:
+      type: object
+      required: [id, name, kind, address, description, totalProperties, availableProperties]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        kind: { type: string, enum: [residential, cottage] }
+        address: { type: string }
+        description: { type: string }
+        totalProperties: { type: integer }
+        availableProperties: { type: integer }
+        imageUrl: { type: ["string", "null"] }
+    CrmProjectInput:
+      type: object
+      required: [name, kind, address, description]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 140 }
+        kind: { type: string, enum: [residential, cottage] }
+        address: { type: string, minLength: 4, maxLength: 240 }
+        description: { type: string, minLength: 4, maxLength: 2000 }
+    CrmProjectUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 2, maxLength: 140 }
+        address: { type: string, minLength: 4, maxLength: 240 }
+        description: { type: string, minLength: 4, maxLength: 2000 }
+    PropertyType:
+      type: string
+      enum: [apartment, house, land]
+    PropertyStatus:
+      type: string
+      enum: [available, oral_hold, paid_hold, sold]
+    MortgageProgram:
+      type: string
+      enum: [family, it, standard]
+    PropertyFields:
+      type: object
+      required: [id, code, projectId, projectName, type, status, area, price, pricePerSqm, floor, rooms, section, planUrl]
+      properties:
+        id: { type: integer }
+        code: { type: string }
+        projectId: { type: integer }
+        projectName: { type: string }
+        type: { $ref: "#/components/schemas/PropertyType" }
+        status: { $ref: "#/components/schemas/PropertyStatus" }
+        area: { type: number }
+        price: { type: integer }
+        pricePerSqm: { type: integer }
+        floor: { type: ["integer", "null"] }
+        rooms: { type: ["integer", "null"] }
+        section: { type: string }
+        planUrl: { type: ["string", "null"] }
+        bookingEndsAt: { type: ["string", "null"], format: date-time }
+    CrmProperty:
+      allOf:
+        - $ref: "#/components/schemas/PropertyFields"
+    PriceHistoryItem:
+      type: object
+      required: [price, changedAt, changedBy]
+      properties:
+        price: { type: integer }
+        changedAt: { type: string, format: date-time }
+        changedBy: { type: string }
+    CrmPropertyDetail:
+      allOf:
+        - $ref: "#/components/schemas/PropertyFields"
+        - type: object
+          required: [priceHistory, currentBooking]
+          properties:
+            priceHistory:
+              type: array
+              items: { $ref: "#/components/schemas/PriceHistoryItem" }
+            currentBooking:
+              anyOf:
+                - $ref: "#/components/schemas/CrmBooking"
+                - type: "null"
+    PropertyInput:
+      type: object
+      required: [projectId, type, code, area, price, section]
+      properties:
+        projectId: { type: integer }
+        type: { $ref: "#/components/schemas/PropertyType" }
+        code: { type: string, minLength: 1, maxLength: 40 }
+        area: { type: number, exclusiveMinimum: 0 }
+        price: { type: integer, minimum: 1 }
+        section: { type: string, maxLength: 60 }
+        floor: { type: ["integer", "null"], minimum: 0 }
+        rooms: { type: ["integer", "null"], minimum: 0, maximum: 6 }
+    PropertyUpdate:
+      type: object
+      properties:
+        price: { type: integer, minimum: 1 }
+        status: { $ref: "#/components/schemas/PropertyStatus" }
+        area: { type: number, exclusiveMinimum: 0 }
+        planUrl: { type: ["string", "null"], maxLength: 600 }
+    PropertyPresentationInput:
+      type: object
+      required: [propertyId]
+      properties:
+        propertyId: { type: integer }
+        mortgageProgram: { $ref: "#/components/schemas/MortgageProgram" }
+        downPayment: { type: integer, minimum: 0 }
+    BookingContractInput:
+      type: object
+      required: [bookingId]
+      properties:
+        bookingId: { type: integer }
+    PriceIndexInput:
+      type: object
+      required: [projectId, percent]
+      properties:
+        projectId: { type: integer }
+        percent: { type: number, minimum: -50, maximum: 100 }
+        onlyAvailable: { type: boolean, default: true }
+    PriceIndexResult:
+      type: object
+      required: [updatedCount, averageChange]
+      properties:
+        updatedCount: { type: integer }
+        averageChange: { type: integer }
+    DashboardSummary:
+      type: object
+      required: [inventory, bookings, pipeline, monthly, recentActivities]
+      properties:
+        inventory:
+          type: object
+          required: [total, available, oralHold, paidHold, sold, remainingValue]
+          properties:
+            total: { type: integer }
+            available: { type: integer }
+            oralHold: { type: integer }
+            paidHold: { type: integer }
+            sold: { type: integer }
+            remainingValue: { type: integer }
+        bookings:
+          type: object
+          required: [active, expiringSoon]
+          properties:
+            active: { type: integer }
+            expiringSoon: { type: integer }
+        pipeline:
+          type: object
+          required: [activeDeals, value, conversion]
+          properties:
+            activeDeals: { type: integer }
+            value: { type: integer }
+            conversion: { type: number }
+        monthly:
+          type: object
+          required: [sold, reserved]
+          properties:
+            sold: { type: integer }
+            reserved: { type: integer }
+        recentActivities:
+          type: array
+          items: { $ref: "#/components/schemas/CrmActivity" }
+    CrmBooking:
+      type: object
+      required: [id, propertyId, propertyCode, clientName, kind, status, expiresAt, createdAt, createdBy]
+      properties:
+        id: { type: integer }
+        propertyId: { type: integer }
+        propertyCode: { type: string }
+        clientName: { type: string }
+        kind: { type: string, enum: [oral, paid] }
+        status: { type: string, enum: [active, expired, converted, released] }
+        expiresAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string }
+        realtorName: { type: ["string", "null"] }
+    BookingInput:
+      type: object
+      required: [propertyId, clientName, kind]
+      properties:
+        propertyId: { type: integer }
+        clientName: { type: string, minLength: 2, maxLength: 120 }
+        kind: { type: string, enum: [oral, paid] }
+        realtorId: { type: ["string", "null"] }
+    BookingActionInput:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [extend, convert_to_paid, release] }
+    CrmClient:
+      type: object
+      required: [id, name, phoneDisplay, fixationUntil, ownerName, ownerRole]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        phoneDisplay: { type: string }
+        fixationUntil: { type: ["string", "null"], format: date-time }
+        ownerName: { type: string }
+        ownerRole: { $ref: "#/components/schemas/CrmRole" }
+    FixationInput:
+      type: object
+      required: [clientName, phoneOrLast4]
+      properties:
+        clientName: { type: string, minLength: 2, maxLength: 120 }
+        phoneOrLast4: { type: string, minLength: 4, maxLength: 24 }
+        comment: { type: string, maxLength: 1000 }
+    FixationCheck:
+      type: object
+      required: [available, matchDate, ownerType]
+      properties:
+        available: { type: boolean }
+        matchDate: { type: ["string", "null"], format: date-time }
+        ownerType:
+          type: ["string", "null"]
+          enum: [admin, manager, realtor, null]
+    FixationConflict:
+      type: object
+      required: [error, matchDate, ownerType]
+      properties:
+        error: { type: string }
+        matchDate: { type: string, format: date-time }
+        ownerType: { type: string, enum: [admin, manager, realtor] }
+    ClientFixation:
+      type: object
+      required: [id, clientName, phoneDisplay, createdAt, expiresAt, realtorName, agency]
+      properties:
+        id: { type: string }
+        clientName: { type: string }
+        phoneDisplay: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        realtorName: { type: string }
+        agency: { type: string }
+    DealStage:
+      type: string
+      enum: [lead, showing, oral_hold, mortgage, contract, closed]
+    CrmDeal:
+      type: object
+      required: [id, clientName, propertyId, propertyCode, amount, commissionPercent, commissionApproved, stage, updatedAt, realtorName, timeline]
+      properties:
+        id: { type: integer }
+        clientName: { type: string }
+        propertyId: { type: integer }
+        propertyCode: { type: string }
+        amount: { type: integer }
+        commissionPercent: { type: number }
+        commissionApproved: { type: boolean }
+        stage: { $ref: "#/components/schemas/DealStage" }
+        updatedAt: { type: string, format: date-time }
+        realtorName: { type: string }
+        timeline:
+          type: array
+          items: { $ref: "#/components/schemas/CrmActivity" }
+    DealInput:
+      type: object
+      required: [clientName, propertyId, amount]
+      properties:
+        clientName: { type: string, minLength: 2, maxLength: 120 }
+        propertyId: { type: integer }
+        amount: { type: integer, minimum: 1 }
+        commissionPercent: { type: number, minimum: 0, maximum: 100, default: 2.5 }
+        stage: { $ref: "#/components/schemas/DealStage" }
+    DealUpdate:
+      type: object
+      properties:
+        stage: { $ref: "#/components/schemas/DealStage" }
+        commissionPercent: { type: number, minimum: 0, maximum: 100 }
+        commissionApproved: { type: boolean }
+    CrmActivity:
+      type: object
+      required: [id, action, subject, createdAt, userName]
+      properties:
+        id: { type: integer }
+        action: { type: string }
+        subject: { type: string }
+        createdAt: { type: string, format: date-time }
+        userName: { type: string }
+    CrmAnalytics:
+      type: object
+      required: [remainingValue, reservedValue, soldThisMonth, showingToBookingConversion, pendingCommissions, agencies]
+      properties:
+        remainingValue: { type: integer }
+        reservedValue: { type: integer }
+        soldThisMonth: { type: integer }
+        showingToBookingConversion: { type: number }
+        pendingCommissions: { type: integer }
+        agencies:
+          type: array
+          items:
+            type: object
+            required: [name, deals, commission]
+            properties:
+              name: { type: string }
+              deals: { type: integer }
+              commission: { type: integer }
+    LeadInput:
+      type: object
+      required: [name, phone, projectId]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        phone: { type: string, minLength: 7, maxLength: 30 }
+        projectId: { type: integer }
+        propertyId: { type: ["integer", "null"] }
+        comment: { type: string, maxLength: 1000 }
+    CrmAsset:
+      type: object
+      required: [id, propertyId, fileName, objectPath, mimeType, size]
+      properties:
+        id: { type: string }
+        propertyId: { type: integer }
+        fileName: { type: string }
+        objectPath: { type: string }
+        mimeType: { type: string }
+        size: { type: integer }
+    CrmAssetUpload:
+      type: object
+      required: [file, propertyId]
+      properties:
+        propertyId: { type: integer }
+        file:
+          type: string
+          format: binary
+    PartnerLookupInput:
+      type: object
+      required: [inn]
+      properties:
+        inn: { type: string, minLength: 10, maxLength: 12 }
+    PartnerCompany:
+      type: object
+      required: [inn, name, address, director, source]
+      properties:
+        inn: { type: string }
+        name: { type: string }
+        address: { type: string }
+        director: { type: string }
+        source: { type: string, enum: [dadata, demo] }
+
