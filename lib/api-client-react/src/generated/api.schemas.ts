@@ -230,6 +230,14 @@ export const MortgageProgram = {
   standard: 'standard',
 } as const;
 
+export type PropertyFieldsAreaUnit = typeof PropertyFieldsAreaUnit[keyof typeof PropertyFieldsAreaUnit];
+
+
+export const PropertyFieldsAreaUnit = {
+  'м²': 'м²',
+  сот: 'сот.',
+} as const;
+
 export interface PropertyFields {
   id: number;
   code: string;
@@ -238,8 +246,10 @@ export interface PropertyFields {
   type: PropertyType;
   status: PropertyStatus;
   area: number;
+  areaUnit: PropertyFieldsAreaUnit;
   price: number;
   pricePerSqm: number;
+  pricePerUnit: number;
   /** @nullable */
   floor: number | null;
   /** @nullable */
@@ -342,6 +352,11 @@ export interface PropertyPresentationInput {
   mortgageProgram?: MortgageProgram;
   /** @minimum 0 */
   downPayment?: number;
+  /**
+     * @minimum 1
+     * @maximum 30
+     */
+  termYears?: number;
 }
 
 export interface BookingContractInput {
@@ -560,6 +575,42 @@ export interface DealUpdate {
   commissionApproved?: boolean;
 }
 
+export interface CrmPartnerAnalytics {
+  agency: string;
+  realtorName: string;
+  fixations: number;
+  closedDeals: number;
+  commission: number;
+}
+
+export interface CrmDealStageAnalytics {
+  stage: DealStage;
+  label: string;
+  deals: number;
+  /** @nullable */
+  conversionFromPrevious: number | null;
+}
+
+export interface CrmProjectAnalytics {
+  name: string;
+  totalProperties: number;
+  available: number;
+  reserved: number;
+  sold: number;
+  remainingValue: number;
+  closedDeals: number;
+  salesValue: number;
+}
+
+export type CrmAnalyticsPeriod = typeof CrmAnalyticsPeriod[keyof typeof CrmAnalyticsPeriod];
+
+
+export const CrmAnalyticsPeriod = {
+  month: 'month',
+  quarter: 'quarter',
+  year: 'year',
+} as const;
+
 export type CrmAnalyticsAgenciesItem = {
   name: string;
   deals: number;
@@ -572,7 +623,17 @@ export interface CrmAnalytics {
   soldThisMonth: number;
   showingToBookingConversion: number;
   pendingCommissions: number;
+  period: CrmAnalyticsPeriod;
+  revenue: number;
+  closedDealsCount: number;
+  activeBookingsCount: number;
+  averagePricePerSqm: number;
+  partnerSalesShare: number;
+  pendingCommissionCount: number;
   agencies: CrmAnalyticsAgenciesItem[];
+  partners: CrmPartnerAnalytics[];
+  dealStages: CrmDealStageAnalytics[];
+  projects: CrmProjectAnalytics[];
 }
 
 export interface LeadInput {
@@ -661,4 +722,17 @@ minPrice?: number;
  */
 maxPrice?: number;
 };
+
+export type GetCrmAnalyticsParams = {
+period?: GetCrmAnalyticsPeriod;
+};
+
+export type GetCrmAnalyticsPeriod = typeof GetCrmAnalyticsPeriod[keyof typeof GetCrmAnalyticsPeriod];
+
+
+export const GetCrmAnalyticsPeriod = {
+  month: 'month',
+  quarter: 'quarter',
+  year: 'year',
+} as const;
 

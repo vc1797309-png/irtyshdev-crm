@@ -1,58 +1,57 @@
 # ИртышДевелопмент CRM
 
-Отдельный исходный код B2B-платформы для работы с объектами недвижимости, каталогом, бронированиями, фиксациями клиентов, сделками и аналитикой.
+B2B-платформа для каталога недвижимости, шахматки объектов, бронирований, клиентских фиксаций, сделок и аналитики проектов в Омске.
 
-## Состав
+## Локальный запуск
 
-- `artifacts/irtyshdev-crm` — React/Vite интерфейс и FastAPI backend.
-- `lib/api-client-react` — сгенерированный TypeScript-клиент CRM API.
-- `lib/api-spec/openapi.yaml` — OpenAPI-контракт.
+Для локального запуска всего приложения используйте Docker: он собирает React-каталог и запускает его вместе с FastAPI на порту `8080`.
 
-Репозиторий содержит демонстрационные данные и демонстрационный вход. Не загружайте сюда персональные данные клиентов и реальные секреты. Для production задайте отдельные `SESSION_SECRET` и `DEMO_PASSWORD`, включите `CRM_ENV=production` и настройте личные учётные записи.
+Нужен PostgreSQL и три переменные окружения:
 
-## Запуск интерфейса
+- `DATABASE_URL` — строка подключения к PostgreSQL.
+- `SESSION_SECRET` — длинная случайная строка для подписания сессий.
+- `DEMO_PASSWORD` — пароль демонстрационных ролей.
 
-Нужны Node.js и pnpm. Из корня репозитория:
-
-```sh
-pnpm install
-pnpm run dev:web
-```
-
-Vite откроется на `http://localhost:25297/irtyshdev-crm/`. Для локальных запросов API команда использует `CRM_API_URL=http://127.0.0.1:25298`.
-
-## Запуск API
-
-Нужен доступный PostgreSQL и переменная `DATABASE_URL`.
+Сборка и запуск:
 
 ```sh
-cd artifacts/irtyshdev-crm/backend
-python -m pip install -r requirements.txt
-export DATABASE_URL='postgresql+psycopg://USER:PASSWORD@HOST:5432/DATABASE'
-export SESSION_SECRET='replace-with-a-long-random-secret'
-export DEMO_PASSWORD='replace-with-a-unique-password'
-python -m uvicorn app.main:app --host 0.0.0.0 --port 25298
+docker build -t irtyshdev-crm .
+docker run --rm -p 8080:8080 \
+  -e DATABASE_URL="$DATABASE_URL" \
+  -e SESSION_SECRET="$SESSION_SECRET" \
+  -e DEMO_PASSWORD="$DEMO_PASSWORD" \
+  irtyshdev-crm
 ```
 
-При первом старте создаются CRM-таблицы с префиксом `crm_` и демонстрационные записи. Локальные загрузки файлов хранятся в `backend/uploads/`; для постоянного хранения настройте S3-совместимое хранилище.
+Откройте `http://localhost:8080`; проверка состояния API доступна по адресу `http://localhost:8080/health`. Контейнер создаёт CRM-таблицы и демо-данные при первом запуске. Чтобы отключить автозаполнение, задайте `CRM_AUTO_SEED=0`.
 
-Второй терминал из корня репозитория:
+В Replit веб-интерфейс и API запускаются отдельными управляемыми сервисами; пути `/api/irtyshdev` и `/health` проходят через встроенный маршрутизатор.
+
+## Разработка
+
+Установите зависимости из корня репозитория:
 
 ```sh
-pnpm run dev:web
+pnpm install --frozen-lockfile
 ```
 
-## Демо-вход
-
-Выберите роль на `/login`. Демо-пароль в локальном preview — `DemoOmsk2026!` для ролей администратора, менеджера и риелтора. Это не production-аутентификация.
-
-## Проверки и сборка
+В Replit сервисы запускаются workflow-процессами. Для проверки изменений используйте:
 
 ```sh
-pnpm run typecheck
-pnpm run build:web
+pnpm --filter @workspace/irtyshdev-crm run typecheck
+pnpm --filter @workspace/api-spec run codegen
 ```
 
-Сборка фронтенда рассчитана на путь `/irtyshdev-crm/`, как в предпросмотре артефакта. Для размещения в корне домена задайте `BASE_PATH=/` и соответствующий `PORT` для команды сборки.
+API-контракт хранится в `lib/api-spec/openapi.yaml`; типизированный React-клиент генерируется командой `pnpm --filter @workspace/api-spec run codegen`.
 
-Автоматическая публикация или GitHub Actions в репозитории не настроены.
+## Демонстрационные роли
+
+На `/login` доступны демонстрационные роли администратора, менеджера и партнёрского риелтора. Пароль показывается на экране входа. Это не production-аутентификация: перед внешним использованием замените демонстрационный доступ реальной системой учётных записей.
+
+## Хранилище и интеграции
+
+- `YC_S3_BUCKET`, `YC_S3_ACCESS_KEY`, `YC_S3_SECRET_KEY` подключают S3-совместимое объектное хранилище; без них файлы сохраняются локально в `backend/uploads/`.
+- `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` включают уведомления о новых заявках и фиксациях.
+- `DADATA_API_KEY` включает поиск реквизитов партнёров по ИНН.
+
+Не добавляйте значения этих переменных в репозиторий. Настраивайте их через защищённое хранилище переменных окружения целевой платформы.

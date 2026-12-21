@@ -41,6 +41,7 @@ def property_offer_pdf(
     annual_rate: float,
     down_payment: int,
     monthly_payment: int,
+    term_years: int,
 ) -> bytes:
     font = _register_cyrillic_font()
     buffer = io.BytesIO()
@@ -76,11 +77,11 @@ def property_offer_pdf(
     rows = [
         ["Объект", code],
         ["Тип", type_label],
-        ["Площадь", f"{area:.1f} м²"],
+        ["Площадь", f"{area:.1f} {'сот.' if property_type == 'land' else 'м²'}"],
         ["Комнаты", str(rooms) if rooms is not None else "—"],
         ["Этаж", str(floor) if floor is not None else "—"],
         ["Стоимость", f"{price:,.0f} ₽".replace(",", " ")],
-        ["Цена за м²", f"{round(price / area):,.0f} ₽".replace(",", " ")],
+        [f"Цена за {'сотку' if property_type == 'land' else 'м²'}", f"{round(price / area):,.0f} ₽".replace(",", " ")],
     ]
     table = Table(rows, colWidths=[140, 320], hAlign="LEFT")
     table.setStyle(
@@ -110,7 +111,8 @@ def property_offer_pdf(
         [
             Paragraph(
                 f"{program_label}: ставка {annual_rate:g}% годовых · первоначальный взнос "
-                f"{down_payment:,.0f} ₽ · ориентировочный платёж {monthly_payment:,.0f} ₽ в месяц."
+                f"{down_payment:,.0f} ₽ · срок {term_years} лет · ориентировочный платёж "
+                f"{monthly_payment:,.0f} ₽ в месяц."
                 .replace(",", " "),
                 styles["Normal"],
             ),
@@ -171,7 +173,8 @@ def booking_contract_pdf(
         ),
         Spacer(1, 12),
         Paragraph(
-            f"Покупатель: {client_name}. Объект: {type_label}, площадь {area:.1f} м². "
+            f"Покупатель: {client_name}. Объект: {type_label}, площадь "
+            f"{area:.1f} {'сот.' if property_type == 'land' else 'м²'}. "
             f"Стоимость по текущему прайсу: {price:,.0f} ₽. Статус: {kind_label}."
             .replace(",", " "),
             styles["Normal"],

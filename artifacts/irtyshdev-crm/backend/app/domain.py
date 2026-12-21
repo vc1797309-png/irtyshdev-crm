@@ -189,6 +189,8 @@ def serialize_property(
 ) -> dict[str, Any]:
     project = property_obj.project
     area = float(property_obj.area)
+    area_unit = "сот." if property_obj.property_type == "land" else "м²"
+    price_per_unit = round(property_obj.price / area) if area else 0
     result: dict[str, Any] = {
         "id": property_obj.id,
         "code": property_obj.code,
@@ -197,8 +199,10 @@ def serialize_property(
         "type": property_obj.property_type,
         "status": property_obj.status,
         "area": area,
+        "areaUnit": area_unit,
         "price": property_obj.price,
-        "pricePerSqm": round(property_obj.price / area) if area else 0,
+        "pricePerSqm": price_per_unit,
+        "pricePerUnit": price_per_unit,
         "floor": property_obj.floor,
         "rooms": property_obj.rooms,
         "section": property_obj.section,
@@ -230,6 +234,14 @@ def serialize_property(
     return result
 
 
+def effective_booking_expiry(booking: Booking) -> datetime | None:
+    if booking.expires_at:
+        return booking.expires_at
+    if booking.status == "active" and booking.kind == "paid":
+        return booking.created_at + timedelta(days=14)
+    return None
+
+
 def serialize_booking(
     booking: Booking,
     user: dict[str, str],
@@ -241,6 +253,7 @@ def serialize_booking(
         client_name = booking.client.name
     else:
         client_name = "Клиент другого партнёра"
+    expires_at = effective_booking_expiry(booking)
     return {
         "id": booking.id,
         "propertyId": booking.property_id,
@@ -248,7 +261,7 @@ def serialize_booking(
         "clientName": client_name,
         "kind": booking.kind,
         "status": booking.status,
-        "expiresAt": booking.expires_at.isoformat() if booking.expires_at else None,
+        "expiresAt": expires_at.isoformat() if expires_at else None,
         "createdAt": booking.created_at.isoformat(),
         "createdBy": booking.created_by_name,
         "realtorName": booking.realtor_name,

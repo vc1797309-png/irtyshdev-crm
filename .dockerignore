@@ -1,0 +1,14 @@
+.git
+.local
+.agents
+.cache
+.pythonlibs
+.netlify
+node_modules
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+artifacts/**/dist
+**/.DS_Store
+package-lock.json
+yarn.lock

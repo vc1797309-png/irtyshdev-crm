@@ -708,15 +708,22 @@ paths:
       operationId: getCrmAnalytics
       tags: [crm]
       summary: Get sales and partner analytics
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [month, quarter, year]
+            default: month
       responses:
         "200":
-          description: Monthly sales analytics
+          description: Role-aware sales, partner, funnel and project analytics
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/CrmAnalytics"
         "403":
-          description: Admin role required
+          description: Admin or manager role required
           content:
             application/json:
               schema:
@@ -988,7 +995,7 @@ components:
       enum: [family, it, standard]
     PropertyFields:
       type: object
-      required: [id, code, projectId, projectName, type, status, area, price, pricePerSqm, floor, rooms, section, planUrl]
+      required: [id, code, projectId, projectName, type, status, area, areaUnit, price, pricePerSqm, pricePerUnit, floor, rooms, section, planUrl]
       properties:
         id: { type: integer }
         code: { type: string }
@@ -997,8 +1004,10 @@ components:
         type: { $ref: "#/components/schemas/PropertyType" }
         status: { $ref: "#/components/schemas/PropertyStatus" }
         area: { type: number }
+        areaUnit: { type: string, enum: ["м²", "сот."] }
         price: { type: integer }
         pricePerSqm: { type: integer }
+        pricePerUnit: { type: integer }
         floor: { type: ["integer", "null"] }
         rooms: { type: ["integer", "null"] }
         section: { type: string }
@@ -1053,6 +1062,7 @@ components:
         propertyId: { type: integer }
         mortgageProgram: { $ref: "#/components/schemas/MortgageProgram" }
         downPayment: { type: integer, minimum: 0 }
+        termYears: { type: integer, minimum: 1, maximum: 30, default: 20 }
     BookingContractInput:
       type: object
       required: [bookingId]
@@ -1222,15 +1232,51 @@ components:
         subject: { type: string }
         createdAt: { type: string, format: date-time }
         userName: { type: string }
+    CrmPartnerAnalytics:
+      type: object
+      required: [agency, realtorName, fixations, closedDeals, commission]
+      properties:
+        agency: { type: string }
+        realtorName: { type: string }
+        fixations: { type: integer }
+        closedDeals: { type: integer }
+        commission: { type: integer }
+    CrmDealStageAnalytics:
+      type: object
+      required: [stage, label, deals, conversionFromPrevious]
+      properties:
+        stage: { $ref: "#/components/schemas/DealStage" }
+        label: { type: string }
+        deals: { type: integer }
+        conversionFromPrevious: { type: ["number", "null"] }
+    CrmProjectAnalytics:
+      type: object
+      required: [name, totalProperties, available, reserved, sold, remainingValue, closedDeals, salesValue]
+      properties:
+        name: { type: string }
+        totalProperties: { type: integer }
+        available: { type: integer }
+        reserved: { type: integer }
+        sold: { type: integer }
+        remainingValue: { type: integer }
+        closedDeals: { type: integer }
+        salesValue: { type: integer }
     CrmAnalytics:
       type: object
-      required: [remainingValue, reservedValue, soldThisMonth, showingToBookingConversion, pendingCommissions, agencies]
+      required: [remainingValue, reservedValue, soldThisMonth, showingToBookingConversion, pendingCommissions, agencies, period, revenue, closedDealsCount, activeBookingsCount, averagePricePerSqm, partnerSalesShare, pendingCommissionCount, partners, dealStages, projects]
       properties:
         remainingValue: { type: integer }
         reservedValue: { type: integer }
         soldThisMonth: { type: integer }
         showingToBookingConversion: { type: number }
         pendingCommissions: { type: integer }
+        period: { type: string, enum: [month, quarter, year] }
+        revenue: { type: integer }
+        closedDealsCount: { type: integer }
+        activeBookingsCount: { type: integer }
+        averagePricePerSqm: { type: integer }
+        partnerSalesShare: { type: number }
+        pendingCommissionCount: { type: integer }
         agencies:
           type: array
           items:
@@ -1240,6 +1286,15 @@ components:
               name: { type: string }
               deals: { type: integer }
               commission: { type: integer }
+        partners:
+          type: array
+          items: { $ref: "#/components/schemas/CrmPartnerAnalytics" }
+        dealStages:
+          type: array
+          items: { $ref: "#/components/schemas/CrmDealStageAnalytics" }
+        projects:
+          type: array
+          items: { $ref: "#/components/schemas/CrmProjectAnalytics" }
     LeadInput:
       type: object
       required: [name, phone, projectId]

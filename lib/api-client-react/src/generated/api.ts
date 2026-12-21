@@ -51,6 +51,7 @@ import type {
   FixationCheck,
   FixationConflict,
   FixationInput,
+  GetCrmAnalyticsParams,
   GetCrmPropertiesParams,
   GetMaterialsParams,
   HealthStatus,
@@ -3087,20 +3088,27 @@ export const useUpdateCrmDeal = <TError = ErrorType<unknown>,
       return useMutation(getUpdateCrmDealMutationOptions(options), queryClient);
     }
 
-export const getGetCrmAnalyticsUrl = () => {
+export const getGetCrmAnalyticsUrl = (params?: GetCrmAnalyticsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/irtyshdev/analytics`
+  return stringifiedParams.length > 0 ? `/api/irtyshdev/analytics?${stringifiedParams}` : `/api/irtyshdev/analytics`
 }
 
 /**
  * @summary Get sales and partner analytics
  */
-export const getCrmAnalytics = async ( options?: Parameters<typeof customFetch>[1]): Promise<CrmAnalytics> => {
+export const getCrmAnalytics = async (params?: GetCrmAnalyticsParams, options?: Parameters<typeof customFetch>[1]): Promise<CrmAnalytics> => {
 
-  return customFetch<CrmAnalytics>(getGetCrmAnalyticsUrl(),
+  return customFetch<CrmAnalytics>(getGetCrmAnalyticsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -3113,23 +3121,23 @@ export const getCrmAnalytics = async ( options?: Parameters<typeof customFetch>[
 
 
 
-export const getGetCrmAnalyticsQueryKey = () => {
+export const getGetCrmAnalyticsQueryKey = (params?: GetCrmAnalyticsParams,) => {
     return [
-    `/api/irtyshdev/analytics`
+    `/api/irtyshdev/analytics`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetCrmAnalyticsQueryOptions = <TData = Awaited<ReturnType<typeof getCrmAnalytics>>, TError = ErrorType<ErrorEnvelope>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCrmAnalytics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetCrmAnalyticsQueryOptions = <TData = Awaited<ReturnType<typeof getCrmAnalytics>>, TError = ErrorType<ErrorEnvelope>>(params?: GetCrmAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCrmAnalytics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetCrmAnalyticsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetCrmAnalyticsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCrmAnalytics>>> = ({ signal }) => getCrmAnalytics({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCrmAnalytics>>> = ({ signal }) => getCrmAnalytics(params, { signal, ...requestOptions });
 
 
 
@@ -3143,7 +3151,7 @@ export type GetCrmAnalyticsQueryError = ErrorType<ErrorEnvelope>
 
 
 export function useGetCrmAnalytics<TData = Awaited<ReturnType<typeof getCrmAnalytics>>, TError = ErrorType<ErrorEnvelope>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCrmAnalytics>>, TError, TData>> & Pick<
+ params: undefined |  GetCrmAnalyticsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCrmAnalytics>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getCrmAnalytics>>,
           TError,
@@ -3153,7 +3161,7 @@ export function useGetCrmAnalytics<TData = Awaited<ReturnType<typeof getCrmAnaly
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetCrmAnalytics<TData = Awaited<ReturnType<typeof getCrmAnalytics>>, TError = ErrorType<ErrorEnvelope>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCrmAnalytics>>, TError, TData>> & Pick<
+ params?: GetCrmAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCrmAnalytics>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getCrmAnalytics>>,
           TError,
@@ -3163,7 +3171,7 @@ export function useGetCrmAnalytics<TData = Awaited<ReturnType<typeof getCrmAnaly
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetCrmAnalytics<TData = Awaited<ReturnType<typeof getCrmAnalytics>>, TError = ErrorType<ErrorEnvelope>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCrmAnalytics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: GetCrmAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCrmAnalytics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
@@ -3171,11 +3179,11 @@ export function useGetCrmAnalytics<TData = Awaited<ReturnType<typeof getCrmAnaly
  */
 
 export function useGetCrmAnalytics<TData = Awaited<ReturnType<typeof getCrmAnalytics>>, TError = ErrorType<ErrorEnvelope>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCrmAnalytics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: GetCrmAnalyticsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCrmAnalytics>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetCrmAnalyticsQueryOptions(options)
+  const queryOptions = getGetCrmAnalyticsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

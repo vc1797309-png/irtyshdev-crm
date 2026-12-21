@@ -9,6 +9,7 @@ import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
@@ -40,6 +41,7 @@ from .domain import (
     client_fingerprint,
     current_user,
     decrypt_phone,
+    effective_booking_expiry,
     expire_oral_bookings,
     get_or_create_client,
     require_role,
@@ -124,6 +126,7 @@ class PropertyPresentationInput(InputModel):
     propertyId: int
     mortgageProgram: Literal["family", "it", "standard"] = "family"
     downPayment: int | None = Field(default=None, ge=0)
+    termYears: int = Field(default=20, ge=1, le=30)
 
 
 class BookingContractInput(InputModel):
@@ -247,14 +250,19 @@ async def _telegram_notify(message: str) -> bool:
         return False
 
 
-def _mortgage_values(program: str, price: int, down_payment: int | None) -> tuple[float, int, int]:
-    rates = {"family": 0.06, "it": 0.05, "standard": 0.16}
+def _mortgage_values(
+    program: str,
+    price: int,
+    down_payment: int | None,
+    term_years: int = 20,
+) -> tuple[float, int, int]:
+    rates = {"family": 0.06, "it": 0.06, "standard": 0.18}
     rate = rates.get(program, 0.06)
     deposit = down_payment if down_payment is not None else round(price * 0.2)
     deposit = max(0, min(deposit, price))
     principal = max(0, price - deposit)
     monthly_rate = rate / 12
-    months = 20 * 12
+    months = max(1, min(term_years, 30)) * 12
     if principal == 0:
         payment = 0
     elif monthly_rate == 0:
@@ -267,6 +275,7 @@ def _mortgage_values(program: str, price: int, down_payment: int | None) -> tupl
 def _plan_svg(property_obj: Property) -> str:
     rooms = property_obj.rooms or 1
     area = float(property_obj.area)
+    area_unit = "сот." if property_obj.property_type == "land" else "м²"
     code = html.escape(property_obj.code)
     if property_obj.property_type == "land":
         body = (
@@ -296,7 +305,7 @@ def _plan_svg(property_obj: Property) -> str:
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 410">'
         '<rect width="620" height="410" rx="24" fill="#F8FAFC"/>'
-        f'<text x="40" y="38" font-family="Arial,sans-serif" font-size="18" fill="#53645E">{code} · {area:.1f} м²</text>'
+        f'<text x="40" y="38" font-family="Arial,sans-serif" font-size="18" fill="#53645E">{code} · {area:.1f} {area_unit}</text>'
         f"{body}"
         '<text x="40" y="385" font-family="Arial,sans-serif" font-size="13" fill="#64748B">Планировка показана для демонстрации</text>'
         '</svg>'
@@ -473,7 +482,11 @@ def get_crm_properties(
         query = query.where(Property.price >= minPrice)
     if maxPrice is not None:
         query = query.where(Property.price <= maxPrice)
-    properties = db.scalars(query.limit(120)).all()
+    properties = db.scalars(query).all()
+    properties.sort(key=lambda item: (item.project_id, tuple(
+        (1, int(part)) if part.isdigit() else (0, part.casefold())
+        for part in re.split(r"(\d+)", item.code)
+    )))
     return [serialize_property(db, property_obj) for property_obj in properties]
 
 
@@ -620,7 +633,12 @@ def create_property_presentation(
     prop = db.scalar(select(Property).options(joinedload(Property.project)).where(Property.id == body.propertyId))
     if not prop:
         raise HTTPException(status_code=404, detail="Объект не найден.")
-    rate, deposit, monthly = _mortgage_values(body.mortgageProgram, prop.price, body.downPayment)
+    rate, deposit, monthly = _mortgage_values(
+        body.mortgageProgram,
+        prop.price,
+        body.downPayment,
+        body.termYears,
+    )
     pdf = property_offer_pdf(
         project_name=prop.project.name,
         project_address=prop.project.address,
@@ -634,6 +652,7 @@ def create_property_presentation(
         annual_rate=rate,
         down_payment=deposit,
         monthly_payment=monthly,
+        term_years=body.termYears,
     )
     return StreamingResponse(
         io.BytesIO(pdf),
@@ -700,7 +719,7 @@ def create_crm_booking(
         realtor_id=realtor_id,
         realtor_name=realtor_name,
         created_at=now,
-        expires_at=now + timedelta(hours=72) if body.kind == "oral" else None,
+        expires_at=now + (timedelta(hours=72) if body.kind == "oral" else timedelta(days=14)),
     )
     property_obj.status = "oral_hold" if body.kind == "oral" else "paid_hold"
     db.add(booking)
@@ -736,7 +755,7 @@ def update_crm_booking(
         booking.expires_at = utcnow() + timedelta(hours=72)
     elif body.action == "convert_to_paid":
         booking.kind = "paid"
-        booking.expires_at = None
+        booking.expires_at = utcnow() + timedelta(days=14)
         booking.property.status = "paid_hold"
     else:
         booking.status = "released"
@@ -780,7 +799,11 @@ def create_booking_contract(
         price=prop.price,
         booking_kind=booking.kind,
         created_at=booking.created_at.strftime("%d.%m.%Y %H:%M"),
-        expires_at=booking.expires_at.strftime("%d.%m.%Y %H:%M") if booking.expires_at else None,
+        expires_at=(
+            effective_booking_expiry(booking).strftime("%d.%m.%Y %H:%M")
+            if effective_booking_expiry(booking)
+            else None
+        ),
     )
     return StreamingResponse(
         io.BytesIO(pdf),
@@ -1170,38 +1193,191 @@ def get_crm_dashboard_summary(request: Request, db: Session = Depends(get_db)) -
     }
 
 
+def _analytics_period_start(now: datetime, period: Literal["month", "quarter", "year"]) -> datetime:
+    if period == "year":
+        return now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+    if period == "quarter":
+        quarter_start_month = ((now.month - 1) // 3) * 3 + 1
+        return now.replace(month=quarter_start_month, day=1, hour=0, minute=0, second=0, microsecond=0)
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
 @crm.get("/analytics")
-def get_crm_analytics(request: Request, db: Session = Depends(get_db)) -> dict[str, object]:
+def get_crm_analytics(
+    request: Request,
+    period: Literal["month", "quarter", "year"] = "month",
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
     user = current_user(request)
-    require_role(user, "admin")
+    require_role(user, "admin", "manager")
     now = utcnow()
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    properties = db.scalars(select(Property)).all()
-    closed = db.scalars(select(Deal).where(Deal.stage == "closed")).all()
-    all_deals = db.scalars(select(Deal)).all()
-    reserved_value = sum(prop.price for prop in properties if prop.status in {"oral_hold", "paid_hold"})
+    period_start = _analytics_period_start(now, period)
+    properties = db.scalars(select(Property).options(joinedload(Property.project))).all()
+    all_deals = db.scalars(
+        select(Deal).options(joinedload(Deal.property).joinedload(Property.project))
+    ).all()
+    closed_in_period = [
+        deal for deal in all_deals
+        if deal.stage == "closed" and deal.updated_at >= period_start
+    ]
+    deals_in_period = [deal for deal in all_deals if deal.created_at >= period_start]
+    active_bookings = db.scalars(
+        select(Booking).options(joinedload(Booking.property)).where(Booking.status == "active")
+    ).all()
+    reserved_properties = {booking.property_id: booking.property for booking in active_bookings}
+    reserved_value = sum(prop.price for prop in reserved_properties.values())
     remaining_value = sum(prop.price for prop in properties if prop.status != "sold")
-    sold_this_month = sum(deal.amount for deal in closed if deal.updated_at >= month_start)
-    showing_count = sum(deal.stage in {"showing", "oral_hold", "mortgage", "contract", "closed"} for deal in all_deals)
-    progressed = sum(deal.stage in {"oral_hold", "mortgage", "contract", "closed"} for deal in all_deals)
-    pending = [deal for deal in closed if not deal.commission_approved]
-    rankings: dict[str, dict[str, int | str]] = {}
-    for deal in all_deals:
-        agency = next(
-            (profile["agency"] for profile in DEMO_USERS.values() if profile["id"] == deal.realtor_id),
-            deal.realtor_name,
+    residential_inventory = [
+        prop for prop in properties
+        if prop.property_type in {"apartment", "house"} and prop.status != "sold"
+    ]
+    residential_area = sum(float(prop.area) for prop in residential_inventory)
+    average_price_per_sqm = (
+        round(sum(prop.price for prop in residential_inventory) / residential_area)
+        if residential_area else 0
+    )
+
+    internal_user_ids = {
+        DEMO_USERS["admin"]["id"],
+        DEMO_USERS["manager"]["id"],
+    }
+    profile_by_id = {profile["id"]: profile for profile in DEMO_USERS.values()}
+    fixations = db.scalars(select(Fixation).order_by(Fixation.created_at.asc())).all()
+    latest_partner_fixation: dict[str, Fixation] = {}
+    for fixation in fixations:
+        if fixation.realtor_id not in internal_user_ids:
+            latest_partner_fixation[fixation.realtor_id] = fixation
+
+    partner_rows: dict[tuple[str, str], dict[str, object]] = {}
+
+    def partner_row(realtor_id: str, realtor_name: str, agency: str | None = None) -> dict[str, object]:
+        profile = profile_by_id.get(realtor_id, {})
+        latest_fixation = latest_partner_fixation.get(realtor_id)
+        agency_name = agency or (
+            latest_fixation.agency if latest_fixation else profile.get("agency")
+        ) or "Партнёрское агентство"
+        display_name = realtor_name or (
+            latest_fixation.realtor_name if latest_fixation else profile.get("name")
+        ) or "Риелтор"
+        key = (str(agency_name), str(display_name))
+        return partner_rows.setdefault(
+            key,
+            {
+                "agency": key[0],
+                "realtorName": key[1],
+                "fixations": 0,
+                "closedDeals": 0,
+                "commission": 0,
+            },
         )
-        row = rankings.setdefault(agency, {"name": agency, "deals": 0, "commission": 0})
-        if deal.stage == "closed":
-            row["deals"] = int(row["deals"]) + 1
-            row["commission"] = int(row["commission"]) + round(deal.amount * float(deal.commission_percent) / 100)
+
+    for fixation in fixations:
+        if fixation.created_at >= period_start and fixation.realtor_id not in internal_user_ids:
+            row = partner_row(fixation.realtor_id, fixation.realtor_name, fixation.agency)
+            row["fixations"] = int(row["fixations"]) + 1
+
+    total_revenue = sum(deal.amount for deal in closed_in_period)
+    partner_revenue = 0
+    pending_commissions = 0
+    pending_commission_count = 0
+    project_sales: dict[int, dict[str, int]] = {}
+    for deal in closed_in_period:
+        sale = project_sales.setdefault(deal.property.project_id, {"count": 0, "amount": 0})
+        sale["count"] += 1
+        sale["amount"] += deal.amount
+        commission = round(deal.amount * float(deal.commission_percent) / 100)
+        if not deal.commission_approved:
+            pending_commissions += commission
+            pending_commission_count += 1
+        if deal.realtor_id not in internal_user_ids:
+            partner_revenue += deal.amount
+            row = partner_row(deal.realtor_id, deal.realtor_name)
+            row["closedDeals"] = int(row["closedDeals"]) + 1
+            row["commission"] = int(row["commission"]) + commission
+
+    stage_order = ["lead", "showing", "oral_hold", "mortgage", "contract", "closed"]
+    stage_labels = {
+        "lead": "Обращение / фиксация",
+        "showing": "Показ на объекте",
+        "oral_hold": "Устная бронь",
+        "mortgage": "Одобрение ипотеки",
+        "contract": "Подготовка договора",
+        "closed": "Сделка закрыта",
+    }
+    stage_indexes = {stage: index for index, stage in enumerate(stage_order)}
+    deal_stages: list[dict[str, object]] = []
+    previous_reached: int | None = None
+    for index, stage in enumerate(stage_order):
+        reached = sum(stage_indexes.get(deal.stage, 0) >= index for deal in deals_in_period)
+        conversion = (
+            round(reached / previous_reached * 100, 1)
+            if previous_reached else None
+        )
+        deal_stages.append({
+            "stage": stage,
+            "label": stage_labels[stage],
+            "deals": reached,
+            "conversionFromPrevious": conversion,
+        })
+        previous_reached = reached
+    showing_reached = int(deal_stages[1]["deals"])
+    booking_reached = int(deal_stages[2]["deals"])
+    showing_to_booking = round(booking_reached / showing_reached * 100, 1) if showing_reached else 0
+
+    projects = db.scalars(select(Project).options(selectinload(Project.properties)).order_by(Project.name)).all()
+    project_rows: list[dict[str, object]] = []
+    for project in projects:
+        project_properties = project.properties
+        sales = project_sales.get(project.id, {"count": 0, "amount": 0})
+        project_rows.append({
+            "name": project.name,
+            "totalProperties": len(project_properties),
+            "available": sum(prop.status == "available" for prop in project_properties),
+            "reserved": sum(prop.status in {"oral_hold", "paid_hold"} for prop in project_properties),
+            "sold": sum(prop.status == "sold" for prop in project_properties),
+            "remainingValue": sum(prop.price for prop in project_properties if prop.status != "sold"),
+            "closedDeals": sales["count"],
+            "salesValue": sales["amount"],
+        })
+
+    partners = sorted(
+        partner_rows.values(),
+        key=lambda row: (
+            int(row["commission"]),
+            int(row["closedDeals"]),
+            int(row["fixations"]),
+        ),
+        reverse=True,
+    )
+    agency_totals: dict[str, dict[str, object]] = {}
+    for row in partners:
+        agency = str(row["agency"])
+        total = agency_totals.setdefault(agency, {"name": agency, "deals": 0, "commission": 0})
+        total["deals"] = int(total["deals"]) + int(row["closedDeals"])
+        total["commission"] = int(total["commission"]) + int(row["commission"])
+    agencies = sorted(
+        agency_totals.values(),
+        key=lambda row: int(row["commission"]),
+        reverse=True,
+    )
+    revenue = total_revenue
     return {
         "remainingValue": remaining_value,
         "reservedValue": reserved_value,
-        "soldThisMonth": sold_this_month,
-        "showingToBookingConversion": round(progressed / showing_count * 100, 1) if showing_count else 0,
-        "pendingCommissions": len(pending),
-        "agencies": sorted(rankings.values(), key=lambda row: int(row["commission"]), reverse=True),
+        "soldThisMonth": revenue,
+        "showingToBookingConversion": showing_to_booking,
+        "pendingCommissions": pending_commissions,
+        "agencies": agencies,
+        "period": period,
+        "revenue": revenue,
+        "closedDealsCount": len(closed_in_period),
+        "activeBookingsCount": len(active_bookings),
+        "averagePricePerSqm": average_price_per_sqm,
+        "partnerSalesShare": round(partner_revenue / revenue * 100, 1) if revenue else 0,
+        "pendingCommissionCount": pending_commission_count,
+        "partners": partners,
+        "dealStages": deal_stages,
+        "projects": project_rows,
     }
 
 
@@ -1335,9 +1511,36 @@ async def lookup_partner_by_inn(body: PartnerLookupInput) -> dict[str, str]:
     }
 
 
+app.include_router(crm, prefix="/api/irtyshdev")
 app.mount(
     "/api/irtyshdev/media",
     StaticFiles(directory=str(STATIC_DIR.resolve()), check_dir=False),
     name="crm-media",
 )
-app.include_router(crm, prefix="/api/irtyshdev")
+
+frontend_directory = os.environ.get("CRM_STATIC_DIR")
+if frontend_directory:
+    frontend_root = Path(frontend_directory).resolve()
+    frontend_index = frontend_root / "index.html"
+    if not frontend_index.is_file():
+        raise RuntimeError(f"CRM_STATIC_DIR does not contain index.html: {frontend_root}")
+
+    @app.get("/", include_in_schema=False)
+    def serve_frontend_index() -> FileResponse:
+        return FileResponse(frontend_index, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_frontend_route(full_path: str) -> FileResponse:
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Маршрут не найден.")
+        candidate = (frontend_root / full_path).resolve()
+        if frontend_root not in candidate.parents:
+            raise HTTPException(status_code=404, detail="Файл не найден.")
+        if candidate.is_file():
+            cache_control = (
+                "public, max-age=31536000, immutable"
+                if "assets" in candidate.relative_to(frontend_root).parts
+                else "public, max-age=3600"
+            )
+            return FileResponse(candidate, headers={"Cache-Control": cache_control})
+        return FileResponse(frontend_index, headers={"Cache-Control": "no-cache"})
