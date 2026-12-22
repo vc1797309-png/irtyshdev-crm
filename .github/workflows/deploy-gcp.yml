@@ -1,0 +1,79 @@
+name: Deploy ИртышДевелопмент CRM to Cloud Run
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-irtyshdev-crm-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROJECT_ID: project-146033f9-3534-40d7-89e
+  REGION: europe-west3
+  SERVICE: irtyshdev-crm
+  DOCKERFILE: Dockerfile
+  SQL_INSTANCE: project-146033f9-3534-40d7-89e:europe-west3:omskdelivery-pg15
+  RUNTIME_SERVICE_ACCOUNT: irtyshdev-crm-runtime@project-146033f9-3534-40d7-89e.iam.gserviceaccount.com
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Authenticate with Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+      - name: Build and push image with Cloud Build
+        shell: bash
+        run: |
+          IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/omskdelivery/${SERVICE}:${GITHUB_SHA}"
+          BUILD_CONFIG="$(mktemp)"
+          cat > "$BUILD_CONFIG" <<'YAML'
+          steps:
+            - name: gcr.io/cloud-builders/docker
+              args: ["build", "--file", "${_DOCKERFILE}", "--tag", "${_IMAGE}", "."]
+          images: ["${_IMAGE}"]
+          YAML
+          gcloud builds submit . --project="$PROJECT_ID" --region="$REGION" --config="$BUILD_CONFIG" --substitutions="_IMAGE=${IMAGE},_DOCKERFILE=${DOCKERFILE}" --quiet
+          rm -f "$BUILD_CONFIG"
+          echo "IMAGE=${IMAGE}" >> "$GITHUB_ENV"
+      - name: Detect first deployment
+        shell: bash
+        run: |
+          if gcloud run services describe "$SERVICE" --project="$PROJECT_ID" --region="$REGION" >/dev/null 2>&1; then
+            echo "INIT_DB=false" >> "$GITHUB_ENV"
+          else
+            echo "INIT_DB=true" >> "$GITHUB_ENV"
+          fi
+      - name: Deploy Cloud Run
+        shell: bash
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --project="$PROJECT_ID" --region="$REGION" \
+            --image="$IMAGE" --port=8080 --min=0 \
+            --cpu=1 --memory=512Mi \
+            --service-account="$RUNTIME_SERVICE_ACCOUNT" \
+            --add-cloudsql-instances="$SQL_INSTANCE" \
+            --allow-unauthenticated \
+            --set-env-vars="CRM_ENV=production,CRM_AUTO_SEED=${INIT_DB}" \
+            --set-secrets="DATABASE_URL=irtyshdev-crm-database-url:latest,SESSION_SECRET=irtyshdev-crm-session-secret:latest,DEMO_PASSWORD=irtyshdev-demo-password:latest" \
+            --quiet
+      - name: Verify root and health endpoints
+        shell: bash
+        run: |
+          URL="$(gcloud run services describe "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --format='value(status.url)')"
+          curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 5 "$URL/" >/dev/null
+          curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 5 "$URL/health"
