@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
+import { seoFilesPlugin } from './vite-seo-plugin';
 
 const rawPort = process.env.PORT;
 
@@ -20,7 +21,6 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 const basePath = process.env.BASE_PATH;
-const apiProxyTarget = process.env.CRM_API_URL;
 
 if (!basePath) {
   throw new Error(
@@ -34,6 +34,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
+    seoFilesPlugin(basePath, ['/', '/catalog'], ['/login', '/dashboard', '/inventory', '/bookings', '/clients', '/deals', '/analytics']),
     ...(process.env.NODE_ENV !== 'production' &&
     process.env.REPL_ID !== undefined
       ? [
@@ -64,16 +65,25 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, 'dist/public'),
     emptyOutDir: true,
+    minify: 'esbuild',
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (/\/(react|react-dom|scheduler)\//.test(id)) return 'react-vendor';
+          if (id.includes('/@tanstack/')) return 'query-vendor';
+          if (id.includes('/lucide-react/')) return 'icons';
+          if (id.includes('/@radix-ui/')) return 'radix-vendor';
+          if (/(recharts|\/d3-)/.test(id)) return 'charts';
+        },
+      },
+    },
   },
   server: {
     port,
     strictPort: true,
     host: '0.0.0.0',
     allowedHosts: true,
-    ...(apiProxyTarget ? { proxy: {
-      '/api/irtyshdev': { target: apiProxyTarget, changeOrigin: true },
-      '/health': { target: apiProxyTarget, changeOrigin: true },
-    } } : {}),
     fs: {
       strict: true,
     },

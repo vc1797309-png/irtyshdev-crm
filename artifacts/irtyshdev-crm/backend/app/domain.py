@@ -12,6 +12,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .media import plan_asset_url
 from .models import Activity, Booking, Client, Deal, DealTimeline, Property
 
 
@@ -206,7 +207,7 @@ def serialize_property(
         "floor": property_obj.floor,
         "rooms": property_obj.rooms,
         "section": property_obj.section,
-        "planUrl": property_obj.plan_url or f"/api/irtyshdev/properties/{property_obj.id}/plan.svg",
+        "planUrl": property_obj.plan_url or plan_asset_url(property_obj.property_type, property_obj.rooms),
         "bookingEndsAt": None,
     }
     booking = db.scalar(

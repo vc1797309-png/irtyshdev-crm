@@ -7,6 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from app.db import Base, SessionLocal, engine
+from app.media import plan_asset_url
 from app.models import (
     Activity,
     Booking,
@@ -40,29 +41,37 @@ def seed() -> None:
                 "kind": "residential",
                 "address": "Омск, Центральный округ, ул. Иртышская Набережная",
                 "description": "Городской квартал комфорт-класса рядом с набережной Иртыша.",
-                "image_url": "/api/irtyshdev/media/embankment.svg",
+                "image_url": "/api/irtyshdev/media/images/naberezhny-main.webp",
             },
             {
                 "name": "Сосновый берег",
                 "kind": "cottage",
                 "address": "Омский район, Чернолучинская зона",
                 "description": "Коттеджный посёлок у соснового бора с участками и готовыми домами.",
-                "image_url": "/api/irtyshdev/media/pine-shore.svg",
+                "image_url": "/api/irtyshdev/media/images/sosnovy-main.webp",
             },
         ]
         for spec in project_specs:
-            if spec["name"] not in projects:
+            project = projects.get(spec["name"])
+            if project is None:
                 project = Project(**spec, created_at=now)
                 db.add(project)
                 db.flush()
                 projects[project.name] = project
+            else:
+                project.image_url = spec["image_url"]
 
         city = projects["Набережный квартал"]
         for index in range(40):
             code = f"НК-{index // 10 + 1:02d}-{index % 10 + 1:02d}"
-            if db.scalar(select(Property.id).where(Property.code == code)):
-                continue
             rooms = (1, 2, 3, 2, 1)[index % 5]
+            existing_property = db.scalar(select(Property).where(Property.code == code))
+            if existing_property:
+                existing_property.plan_url = plan_asset_url(
+                    existing_property.property_type,
+                    existing_property.rooms,
+                )
+                continue
             area = Decimal(str((34 + (index * 7 % 52) + (rooms - 1) * 4) / 1.0)).quantize(Decimal("0.01"))
             floor = index % 16 + 1
             price = int(area * Decimal("124000") * (Decimal("1") + Decimal(floor % 5) / Decimal("100")))
@@ -83,7 +92,7 @@ def seed() -> None:
                     floor=floor,
                     rooms=rooms,
                     section=f"Секция {index // 10 + 1}",
-                    plan_url=None,
+                    plan_url=plan_asset_url("apartment", rooms),
                     created_at=now - timedelta(days=80 - index),
                 )
             )
@@ -91,9 +100,14 @@ def seed() -> None:
         cottage = projects["Сосновый берег"]
         for index in range(15):
             code = f"СБ-{index + 1:02d}"
-            if db.scalar(select(Property.id).where(Property.code == code)):
-                continue
             property_type = "house" if index >= 9 else "land"
+            existing_property = db.scalar(select(Property).where(Property.code == code))
+            if existing_property:
+                existing_property.plan_url = plan_asset_url(
+                    existing_property.property_type,
+                    existing_property.rooms,
+                )
+                continue
             area = Decimal(str(84 + index * 13 if property_type == "house" else 6 + (index % 5) * 1.5)).quantize(Decimal("0.01"))
             price = (
                 8_900_000 + (index - 9) * 950_000
@@ -117,9 +131,17 @@ def seed() -> None:
                     floor=None,
                     rooms=None,
                     section=f"Линия {index // 5 + 1}",
-                    plan_url=None,
+                    plan_url=plan_asset_url(property_type, None),
                     created_at=now - timedelta(days=55 - index),
                 )
+            )
+
+        for property_obj in db.scalars(
+            select(Property).where(Property.project_id.in_([city.id, cottage.id]))
+        ).all():
+            property_obj.plan_url = plan_asset_url(
+                property_obj.property_type,
+                property_obj.rooms,
             )
         db.flush()
 

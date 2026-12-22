@@ -35,6 +35,9 @@ const compactMoney = (amount?: number | null) => new Intl.NumberFormat('ru-RU', 
 const number = (value?: number | null) => new Intl.NumberFormat('ru-RU').format(value || 0);
 const date = (value?: string | null) => value ? new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—';
 const areaText = (property: Pick<CrmProperty, 'area' | 'areaUnit'>) => `${number(property.area)} ${property.areaUnit}`;
+const projectPhoto = (projectName: string) => projectName === 'Сосновый берег'
+  ? '/api/irtyshdev/media/images/sosnovy-main.webp'
+  : '/api/irtyshdev/media/images/naberezhny-main.webp';
 const propertyTypeName: Record<CrmProperty['type'], string> = { apartment: 'Квартира', house: 'Дом', land: 'Участок' };
 const propertyCodeCollator = new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' });
 const roleName: Record<string, string> = { admin: 'Администратор', manager: 'Менеджер', realtor: 'Риелтор' };
@@ -76,11 +79,16 @@ function QueryState({ loading, error, retry, children }: { loading: boolean; err
   return <>{children}</>;
 }
 
-function ArchitectureArt({ cottage = false }: { cottage?: boolean }) {
-  return <div className={`architecture-art ${cottage ? 'art-cottage' : ''}`} aria-hidden="true">
-    <div className="art-skyline"><span /><span /><span /><span /><span /></div>
-    <div className="art-building"><div className="building-roof" /><div className="building-face"><div className="window-grid">{Array.from({ length: cottage ? 9 : 20 }, (_, i) => <i key={i} />)}</div><div className="building-balcony" /></div></div>
-    <div className="art-caption"><span>ОМСК · 55° С. Ш.</span><span>ИРТЫШДЕВ</span></div>
+function ArchitectureArt({ imageUrl, alt = '' }: { imageUrl?: string | null; alt?: string }) {
+  return <div className="architecture-art">
+    <img
+      src={imageUrl || '/api/irtyshdev/media/images/naberezhny-main.webp'}
+      alt={alt}
+      loading={alt ? 'eager' : 'lazy'}
+      decoding="async"
+      width={1200}
+      height={900}
+    />
   </div>;
 }
 
@@ -108,6 +116,24 @@ function PublicCatalog() {
     (!search || `${p.code} ${p.projectName} ${p.section}`.toLowerCase().includes(search.toLowerCase())),
   ).sort((a, b) => propertyCodeCollator.compare(a.code, b.code)), [properties, projectId, rooms, propertyType, search]);
   const selectedProject = (projects || []).find((p) => String(p.id) === (projectId || String(projects?.[0]?.id)));
+  const selectedSupplemental = selectedProject?.kind === 'cottage'
+    ? {
+      src: '/api/irtyshdev/media/images/sosnovy-interior.webp',
+      alt: 'Светлая гостиная загородного дома с видом на сосновый лес',
+      label: 'ИНТЕРЬЕР ДОМА',
+      title: 'Тишина соснового берега',
+      copy: 'Натуральное дерево, панорамный вид на лес и спокойное пространство для семейной жизни.',
+    }
+    : {
+      src: '/api/irtyshdev/media/images/naberezhny-yard.webp',
+      alt: 'Благоустроенный двор-парк без машин в жилом комплексе',
+      label: 'ДВОР-ПАРК',
+      title: 'Зелёное пространство без машин',
+      copy: 'Перголы, прогулочные дорожки и места для отдыха формируют спокойную среду внутри квартала.',
+    };
+  const projectImageForProperty = (property: CrmProperty) =>
+    (projects || []).find((project) => String(project.id) === String(property.projectId))?.imageUrl
+    || projectPhoto(property.projectName);
   const annualRate = mortgageProgram === 'standard' ? 0.18 : 0.06;
   const monthlyRate = annualRate / 12;
   const months = termYears * 12;
@@ -132,15 +158,56 @@ function PublicCatalog() {
 
   return <main className="public-page">
     <header className="public-nav"><Link href="/" className="brand-mark"><span className="brand-symbol"><Building2 size={18} /></span><span>ИРТЫШ<span className="brand-light">ДЕВ</span><small>ДЕВЕЛОПМЕНТ · ОМСК</small></span></Link><nav><a href="#projects">Проекты</a><a href="#catalog">Квартиры</a><a href="#mortgage">Ипотека</a></nav><Link href="/login" className="nav-login">Войти в CRM <ArrowRight size={15} /></Link></header>
-    <section className="public-hero"><div className="hero-copy"><div className="eyebrow light-eyebrow"><span className="live-dot" /> НЕДВИЖИМОСТЬ В ОМСКЕ</div><h1>Город, в котором<br /><em>есть место</em> вам.</h1><p>Два проекта в Омске. Продуманные планировки и каталог с демонстрационными данными для проверки сервиса.</p><div className="hero-actions"><a className="button button-light" href="#catalog">Выбрать объект <ArrowRight size={16} /></a><span className="hero-note">Проекты ИртышДевелопмент · Омск</span></div><div className="hero-meta"><span><strong>{projects?.length ?? '02'}</strong> проекта</span><span><strong>{properties?.filter(p => p.status === 'available').length ?? '—'}</strong> объектов в продаже</span><span><strong>6%</strong> семейная ипотека</span></div></div><div className="hero-visual"><ArchitectureArt /><div className="visual-stamp"><span>НОВАЯ<br />АРХИТЕКТУРА</span><ArrowDownRight size={18} /></div></div></section>
-    <section className="project-strip" id="projects"><div className="section-kicker">НАШИ ПРОЕКТЫ <span>01 — 02</span></div><QueryState loading={projectsLoading} error={projectsError} retry={() => refetchProjects()}><div className="project-list">{(projects || []).map((project, index) => <button className={`project-row ${String(project.id) === (projectId || String(projects?.[0]?.id)) ? 'project-active' : ''}`} key={project.id} onClick={() => setProjectId(String(project.id))} data-testid={`button-project-${project.id}`}><span className="project-index">0{index + 1}</span><span className="project-name">{project.name}<small>{project.address}</small></span><span className="project-kind">{project.kind === 'cottage' ? 'Загородный квартал' : 'Жилой комплекс'}</span><span className="project-stock">{number(project.availableProperties)}<small>свободно</small></span><ChevronRight size={18} /></button>)}</div></QueryState></section>
+    <section className="public-hero"><div className="hero-copy"><div className="eyebrow light-eyebrow"><span className="live-dot" /> НЕДВИЖИМОСТЬ В ОМСКЕ</div><h1>Город, в котором<br /><em>есть место</em> вам.</h1><p>Два проекта в Омске. Продуманные планировки и каталог с демонстрационными данными для проверки сервиса.</p><div className="hero-actions"><a className="button button-light" href="#catalog">Выбрать объект <ArrowRight size={16} /></a><span className="hero-note">Проекты ИртышДевелопмент · Омск</span></div><div className="hero-meta"><span><strong>{projects?.length ?? '02'}</strong> проекта</span><span><strong>{properties?.filter(p => p.status === 'available').length ?? '—'}</strong> объектов в продаже</span><span><strong>6%</strong> семейная ипотека</span></div></div><div className="hero-visual"><ArchitectureArt imageUrl={selectedProject?.imageUrl || projectPhoto(selectedProject?.name || '')} alt={selectedProject ? `Архитектурная визуализация проекта «${selectedProject.name}»` : 'Архитектурная визуализация жилого комплекса'} /><div className="visual-stamp"><span>НОВАЯ<br />АРХИТЕКТУРА</span><ArrowDownRight size={18} /></div></div></section>
+    <section className="project-strip" id="projects">
+      <div className="section-kicker">НАШИ ПРОЕКТЫ <span>01 — 02</span></div>
+      <QueryState loading={projectsLoading} error={projectsError} retry={() => refetchProjects()}>
+        <div className="project-list">{(projects || []).map((project, index) => (
+          <button className={`project-row ${String(project.id) === (projectId || String(projects?.[0]?.id)) ? 'project-active' : ''}`} key={project.id} onClick={() => setProjectId(String(project.id))} data-testid={`button-project-${project.id}`}>
+            <span className="project-index">0{index + 1}</span>
+            <span className="project-row-image"><img src={project.imageUrl || projectPhoto(project.name)} alt={`Архитектурный рендер проекта «${project.name}»`} loading="lazy" decoding="async" width={1200} height={900} /></span>
+            <span className="project-name">{project.name}<small>{project.address}</small></span>
+            <span className="project-kind">{project.kind === 'cottage' ? 'Загородный квартал' : 'Жилой комплекс'}</span>
+            <span className="project-stock">{number(project.availableProperties)}<small>свободно</small></span>
+            <ChevronRight size={18} />
+          </button>
+        ))}</div>
+      </QueryState>
+      {selectedProject && <div className="project-supplemental">
+        <img src={selectedSupplemental.src} alt={selectedSupplemental.alt} loading="lazy" decoding="async" width={1200} height={900} />
+        <div className="project-supplemental-copy">
+          <span className="eyebrow">{selectedSupplemental.label}</span>
+          <h3>{selectedSupplemental.title}</h3>
+          <p>{selectedSupplemental.copy}</p>
+        </div>
+      </div>}
+    </section>
     <section className="catalog-section" id="catalog"><div className="catalog-heading"><div><div className="eyebrow">ВЫБОР ПО ПЛАНИРОВКЕ</div><h2>Каталог объектов</h2><p>Демо-остаток для проверки сценариев. Перед запуском замените цены и наличие на реальные.</p></div><div className="catalog-total"><strong>{number(filtered.length)}</strong><span>вариантов<br />доступно</span></div></div>
       <div className="catalog-tools">
         <label className="search-field"><Search size={17} /><input placeholder="Найти по номеру или корпусу" value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-catalog-search" /></label>
         <label className="select-field"><span className="sr-only">Тип объекта</span><select value={propertyType} onChange={e => { setPropertyType(e.target.value); setRooms(''); }} data-testid="select-catalog-type"><option value="">Все типы объектов</option><option value="apartment">Квартиры</option><option value="house">Дома</option><option value="land">Участки</option></select><ChevronDown size={15} /></label>
         <label className="select-field"><span className="sr-only">Комнатность</span><select value={rooms} onChange={e => setRooms(e.target.value)} disabled={propertyType === 'land'} data-testid="select-catalog-rooms"><option value="">Любая комнатность</option><option value="0">Студия</option><option value="1">1-комнатная</option><option value="2">2-комнатная</option><option value="3">3-комнатная</option></select><ChevronDown size={15} /></label>
       </div>
-      <QueryState loading={propertiesLoading} error={propertiesError} retry={() => refetchProperties()}>{filtered.length ? <div className="property-catalog">{filtered.map(property => <article className={`catalog-card ${selectedProperty === property.id ? 'selected-card' : ''}`} key={property.id} data-testid={`card-property-${property.id}`}><div className="catalog-card-art"><div className="unit-number">{property.code}</div><div className="floorplate"><span /><span /><span /><span /><b /></div><span className={statusClass(property.status)}>{statusName[property.status]}</span></div><div className="catalog-card-body"><span className="property-detail">{property.projectName} · {property.section}{property.floor ? ` · ${property.floor} этаж` : ''}</span><div className="unit-title">{property.type === 'land' ? 'Земельный участок' : property.type === 'house' ? 'Дом' : property.rooms === 0 ? 'Студия' : `${property.rooms ?? '—'}-комнатная`} <span>{areaText(property)}</span></div><div className="unit-price">{money(property.price)}</div><div className="unit-meta"><span>{number(property.pricePerUnit)} ₽ / {property.areaUnit}</span><button className="text-button" onClick={() => { setSelectedProperty(property.id); setMortgagePrice(property.price); setDownPayment(Math.round(property.price * 0.2)); setLeadFormOpen(true); }} data-testid={`button-interest-${property.id}`}>Уточнить <ArrowRight size={14} /></button></div><Button variant="outline" testId={`button-presentation-${property.id}`} onClick={() => downloadPresentation(property.id, property.code)} disabled={presentation.isPending}>{presentation.isPending ? 'Готовим файл…' : <><Download size={14} /> Презентация объекта</>}</Button></div></article>)}</div> : <div className="empty-state"><div className="empty-icon"><Home size={21} /></div><strong>Подходящих объектов пока нет</strong><span>Измените фильтры или посмотрите второй проект.</span><Button variant="outline" testId="button-clear-filters" onClick={() => { setProjectId(''); setRooms(''); setPropertyType(''); setSearch(''); }}>Сбросить фильтры</Button></div>}</QueryState>
+      <QueryState loading={propertiesLoading} error={propertiesError} retry={() => refetchProperties()}>
+        {filtered.length ? <div className="property-catalog">{filtered.map(property => (
+          <article className={`catalog-card ${selectedProperty === property.id ? 'selected-card' : ''}`} key={property.id} data-testid={`card-property-${property.id}`}>
+            <div className="catalog-card-art">
+              <img className="catalog-card-photo" src={projectImageForProperty(property)} alt={`Визуализация проекта «${property.projectName}»`} loading="lazy" decoding="async" width={1200} height={900} />
+              <div className="catalog-photo-shade" />
+              <div className="unit-number">{property.code}</div>
+              <img className="plan-thumb" src={property.planUrl || '/api/irtyshdev/media/images/plan-1k.png'} alt={`Планировка объекта ${property.code}`} loading="lazy" decoding="async" width={800} height={600} />
+              <span className={statusClass(property.status)}>{statusName[property.status]}</span>
+            </div>
+            <div className="catalog-card-body">
+              <span className="property-detail">{property.projectName} · {property.section}{property.floor ? ` · ${property.floor} этаж` : ''}</span>
+              <div className="unit-title">{property.type === 'land' ? 'Земельный участок' : property.type === 'house' ? 'Дом' : property.rooms === 0 ? 'Студия' : `${property.rooms ?? '—'}-комнатная`} <span>{areaText(property)}</span></div>
+              <div className="unit-price">{money(property.price)}</div>
+              <div className="unit-meta"><span>{number(property.pricePerUnit)} ₽ / {property.areaUnit}</span><button className="text-button" onClick={() => { setSelectedProperty(property.id); setMortgagePrice(property.price); setDownPayment(Math.round(property.price * 0.2)); setLeadFormOpen(true); }} data-testid={`button-interest-${property.id}`}>Уточнить <ArrowRight size={14} /></button></div>
+              <Button variant="outline" testId={`button-presentation-${property.id}`} onClick={() => downloadPresentation(property.id, property.code)} disabled={presentation.isPending}>{presentation.isPending ? 'Готовим файл…' : <><Download size={14} /> Презентация объекта</>}</Button>
+            </div>
+          </article>
+        ))}</div> : <div className="empty-state"><div className="empty-icon"><Home size={21} /></div><strong>Подходящих объектов пока нет</strong><span>Измените фильтры или посмотрите второй проект.</span><Button variant="outline" testId="button-clear-filters" onClick={() => { setProjectId(''); setRooms(''); setPropertyType(''); setSearch(''); }}>Сбросить фильтры</Button></div>}
+      </QueryState>
     </section>
     <section className="mortgage-section" id="mortgage"><div className="mortgage-intro"><div className="eyebrow light-eyebrow">ФИНАНСОВЫЙ РАСЧЁТ</div><h2>Сначала цифры.<br /><em>Потом решение.</em></h2><p>Расчёт ориентировочный и не является предложением банка. Итоговые условия зависят от программы и анкеты.</p><div className="mortgage-rate"><span>{mortgageProgram === 'family' ? 'СЕМЕЙНАЯ ИПОТЕКА' : mortgageProgram === 'it' ? 'IT-ИПОТЕКА' : 'СТАНДАРТНАЯ ПРОГРАММА'}</span><strong>{Math.round(annualRate * 100)}%</strong><span>до {termYears} лет</span></div></div><div className="mortgage-calculator"><div className="calc-topline"><span>КАЛЬКУЛЯТОР ПЛАТЕЖА</span><ShieldCheck size={17} /></div><Field label="Стоимость объекта"><div className="number-input"><input type="number" min="0" step="100000" value={mortgagePrice} onChange={e => setMortgagePrice(Math.max(0, Number(e.target.value)))} data-testid="input-mortgage-price" /><span>₽</span></div></Field><Field label="Первоначальный взнос"><div className="number-input"><input type="number" min="0" max={mortgagePrice} step="100000" value={downPayment} onChange={e => setDownPayment(Math.min(mortgagePrice, Math.max(0, Number(e.target.value))))} data-testid="input-down-payment" /><span>₽</span></div><input type="range" min="0" max={Math.max(Math.floor(mortgagePrice * .8), 1)} step="100000" value={Math.min(downPayment, Math.floor(mortgagePrice * .8))} onChange={e => setDownPayment(Number(e.target.value))} data-testid="range-down-payment" /></Field><Field label="Срок кредита, лет"><div className="number-input"><input type="number" min="1" max="30" value={termYears} onChange={e => setTermYears(Math.min(30, Math.max(1, Number(e.target.value))))} data-testid="input-mortgage-term" /><span>лет</span></div><input type="range" min="1" max="30" step="1" value={termYears} onChange={e => setTermYears(Number(e.target.value))} data-testid="range-mortgage-term" /></Field><Field label="Программа"><select value={mortgageProgram} onChange={e => setMortgageProgram(e.target.value)} data-testid="select-mortgage-program"><option value="family">Семейная · 6%</option><option value="it">IT-ипотека · 6%</option><option value="standard">Стандартная · 18%</option></select></Field><div className="monthly-result"><span>Платёж в месяц, примерно</span><strong>{money(monthly)}</strong><small>Срок расчёта — {termYears} лет</small></div><Button testId="button-mortgage-request" onClick={() => setLeadFormOpen(true)}>Получить персональный расчёт <ArrowRight size={15} /></Button></div></section>
     <section className="public-contact"><div><div className="eyebrow">НА СВЯЗИ</div><h2>Выбирайте без<br />спешки и давления.</h2></div><div className="contact-right"><p>Покажем планировки, ответим на вопросы по сделке и поможем собрать подходящий сценарий покупки.</p><Button testId="button-open-lead" onClick={() => setLeadFormOpen(true)}>Поговорить с менеджером <ArrowRight size={15} /></Button></div><span className="contact-address">ОМСК · НАБЕРЕЖНАЯ ИРТЫША</span></section>
@@ -315,7 +382,36 @@ function PropertyDetail({ property, presentation, onDownloadPresentation, bookin
   onRefresh: () => void; bookingMutation: ReturnType<typeof useCreateCrmBooking>; updateBooking: ReturnType<typeof useUpdateCrmBooking>;
   updateProperty: ReturnType<typeof useUpdateCrmProperty>; uploadAsset: ReturnType<typeof useUploadCrmAsset>; createBooking: (event: FormEvent<HTMLFormElement>) => void;
 }) {
-  return <div className="property-detail"><div className="detail-top"><span className="eyebrow">ОБЪЕКТ · {property.section}</span><span className={statusClass(property.status)}>{statusName[property.status]}</span></div><h2>{property.code}</h2><div className="detail-price">{money(property.price)}</div><span className="detail-per-sqm">{number(property.pricePerUnit)} ₽ за {property.areaUnit === 'сот.' ? 'сотку' : 'м²'}</span><div className="detail-specs"><div><span>Площадь</span><strong>{areaText(property)}</strong></div><div><span>Комнат</span><strong>{property.rooms ?? '—'}</strong></div><div><span>Этаж</span><strong>{property.floor ?? '—'}</strong></div><div><span>Тип</span><strong>{propertyTypeName[property.type]}</strong></div></div><div className="detail-project"><span>ПРОЕКТ</span><strong>{property.projectName}</strong></div>{property.currentBooking && <div className="booking-callout"><CalendarClock size={16} /><div><strong>{property.currentBooking.clientName}</strong><span>{property.currentBooking.kind === 'oral' ? 'Устный резерв' : 'Ипотечная бронь'} · до {date(property.currentBooking.expiresAt)}</span></div></div>}<div className="detail-actions"><Button variant="outline" testId={`button-property-presentation-${property.id}`} onClick={() => onDownloadPresentation(property)} disabled={presentation.isPending}>{presentation.isPending ? 'Готовим PDF…' : <><Download size={14} /> Скачать PDF-презентацию</>}</Button>{property.status === 'available' && <form className="booking-form" onSubmit={createBooking}><Field label="Клиент для брони"><input name="clientName" required minLength={2} placeholder="Имя клиента" data-testid="input-booking-client" /></Field><Field label="Тип брони"><select name="kind" data-testid="select-booking-kind"><option value="oral">Устный резерв · 72 часа</option><option value="paid">Ипотечная бронь · 14 дней</option></select></Field><Button type="submit" testId="button-create-booking" disabled={bookingMutation.isPending}>{bookingMutation.isPending ? 'Оформляем…' : 'Забронировать'} <ArrowRight size={14} /></Button></form>}{property.status === 'oral_hold' && <Button testId="button-mark-paid" disabled={updateBooking.isPending} onClick={() => property.currentBooking && updateBooking.mutate({ bookingId: property.currentBooking.id, data: { action: 'convert_to_paid' } }, { onSuccess: onRefresh })}>{updateBooking.isPending ? 'Обновляем…' : 'Перевести в ипотеку'}</Button>}{property.status !== 'sold' && <Button variant="outline" testId="button-mark-sold" onClick={() => { if (confirm(`Отметить объект ${property.code} как проданный?`)) updateProperty.mutate({ propertyId: property.id, data: { status: 'sold' } }, { onSuccess: onRefresh }); }}>Отметить проданной</Button>}</div><div className="history-block"><div className="eyebrow">ИСТОРИЯ ЦЕНЫ</div>{property.priceHistory.length ? property.priceHistory.slice(0, 3).map((item, index) => <div className="history-row" key={`${item.changedAt}-${index}`}><span>{date(item.changedAt)}</span><strong>{money(item.price)}</strong><small>{item.changedBy}</small></div>) : <EmptyInline text="Изменений пока не было" />}</div><label className="upload-control"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file = e.target.files?.[0]; if (file) uploadAsset.mutate({ data: { propertyId: property.id, file } }); }} data-testid="input-property-asset" /><span><Download size={14} /> {uploadAsset.isPending ? 'Загружаем файл…' : 'Загрузить планировку или рендер'}</span></label><p className="upload-note">JPG, PNG или WebP · до 8 МБ</p></div>;
+  return <div className="property-detail">
+    <div className="detail-top"><span className="eyebrow">ОБЪЕКТ · {property.section}</span><span className={statusClass(property.status)}>{statusName[property.status]}</span></div>
+    <h2>{property.code}</h2>
+    <div className="detail-price">{money(property.price)}</div>
+    <span className="detail-per-sqm">{number(property.pricePerUnit)} ₽ за {property.areaUnit === 'сот.' ? 'сотку' : 'м²'}</span>
+    <div className="detail-specs">
+      <div><span>Площадь</span><strong>{areaText(property)}</strong></div>
+      <div><span>Комнат</span><strong>{property.rooms === 0 ? 'Студия' : property.rooms ?? '—'}</strong></div>
+      <div><span>Этаж</span><strong>{property.floor ?? '—'}</strong></div>
+      <div><span>Тип</span><strong>{propertyTypeName[property.type]}</strong></div>
+    </div>
+    <div className="detail-project"><span>ПРОЕКТ</span><strong>{property.projectName}</strong></div>
+    <figure className="detail-project-photo">
+      <img src={projectPhoto(property.projectName)} alt={`Архитектурная визуализация проекта «${property.projectName}»`} loading="lazy" decoding="async" width={1200} height={900} />
+    </figure>
+    <figure className="detail-plan-preview">
+      <img src={property.planUrl || '/api/irtyshdev/media/images/plan-1k.png'} alt={`Планировка объекта ${property.code}`} loading="lazy" decoding="async" width={800} height={600} />
+      <figcaption>Планировка объекта · {property.code}</figcaption>
+    </figure>
+    {property.currentBooking && <div className="booking-callout"><CalendarClock size={16} /><div><strong>{property.currentBooking.clientName}</strong><span>{property.currentBooking.kind === 'oral' ? 'Устный резерв' : 'Ипотечная бронь'} · до {date(property.currentBooking.expiresAt)}</span></div></div>}
+    <div className="detail-actions">
+      <Button variant="outline" testId={`button-property-presentation-${property.id}`} onClick={() => onDownloadPresentation(property)} disabled={presentation.isPending}>{presentation.isPending ? 'Готовим PDF…' : <><Download size={14} /> Скачать PDF-презентацию</>}</Button>
+      {property.status === 'available' && <form className="booking-form" onSubmit={createBooking}><Field label="Клиент для брони"><input name="clientName" required minLength={2} placeholder="Имя клиента" data-testid="input-booking-client" /></Field><Field label="Тип брони"><select name="kind" data-testid="select-booking-kind"><option value="oral">Устный резерв · 72 часа</option><option value="paid">Ипотечная бронь · 14 дней</option></select></Field><Button type="submit" testId="button-create-booking" disabled={bookingMutation.isPending}>{bookingMutation.isPending ? 'Оформляем…' : 'Забронировать'} <ArrowRight size={14} /></Button></form>}
+      {property.status === 'oral_hold' && <Button testId="button-mark-paid" disabled={updateBooking.isPending} onClick={() => property.currentBooking && updateBooking.mutate({ bookingId: property.currentBooking.id, data: { action: 'convert_to_paid' } }, { onSuccess: onRefresh })}>{updateBooking.isPending ? 'Обновляем…' : 'Перевести в ипотеку'}</Button>}
+      {property.status !== 'sold' && <Button variant="outline" testId="button-mark-sold" onClick={() => { if (confirm(`Отметить объект ${property.code} как проданный?`)) updateProperty.mutate({ propertyId: property.id, data: { status: 'sold' } }, { onSuccess: onRefresh }); }}>Отметить проданной</Button>}
+    </div>
+    <div className="history-block"><div className="eyebrow">ИСТОРИЯ ЦЕНЫ</div>{property.priceHistory.length ? property.priceHistory.slice(0, 3).map((item, index) => <div className="history-row" key={`${item.changedAt}-${index}`}><span>{date(item.changedAt)}</span><strong>{money(item.price)}</strong><small>{item.changedBy}</small></div>) : <EmptyInline text="Изменений пока не было" />}</div>
+    <label className="upload-control"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file = e.target.files?.[0]; if (file) uploadAsset.mutate({ data: { propertyId: property.id, file } }); }} data-testid="input-property-asset" /><span><Download size={14} /> {uploadAsset.isPending ? 'Загружаем файл…' : 'Загрузить планировку или рендер'}</span></label>
+    <p className="upload-note">JPG, PNG или WebP · до 8 МБ</p>
+  </div>;
 }
 
 function Modal({ children, title, eyebrow, close }: { children: ReactNode; title: string; eyebrow: string; close: () => void }) {

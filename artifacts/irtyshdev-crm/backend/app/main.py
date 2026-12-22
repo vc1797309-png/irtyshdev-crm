@@ -12,6 +12,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import (
@@ -25,11 +26,12 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from .db import Base, SessionLocal, engine, get_db
@@ -50,6 +52,7 @@ from .domain import (
     serialize_property,
     utcnow,
 )
+from .media import plan_asset_url, static_media_file
 from .models import (
     Activity,
     Asset,
@@ -74,6 +77,13 @@ from .storage import (
 
 logger = logging.getLogger("irtyshdev.crm")
 crm = APIRouter()
+
+
+class CachedMediaFiles(StaticFiles):
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "public, max-age=604800, stale-while-revalidate=86400"
+        return response
 
 
 class InputModel(BaseModel):
@@ -333,6 +343,7 @@ app = FastAPI(
     description="API для каталога, шахматки, бронирований и CRM-возможностей девелопера в Омске.",
     lifespan=lifespan,
 )
+app.add_middleware(GZipMiddleware, minimum_size=500)
 session_secret = os.environ.get("SESSION_SECRET")
 is_production = os.environ.get("CRM_ENV", "").lower() == "production"
 if not session_secret:
@@ -653,6 +664,11 @@ def create_property_presentation(
         down_payment=deposit,
         monthly_payment=monthly,
         term_years=body.termYears,
+        project_image_path=static_media_file(prop.project.image_url),
+        plan_image_path=(
+            static_media_file(prop.plan_url)
+            or static_media_file(plan_asset_url(prop.property_type, prop.rooms))
+        ),
     )
     return StreamingResponse(
         io.BytesIO(pdf),
@@ -1512,9 +1528,49 @@ async def lookup_partner_by_inn(body: PartnerLookupInput) -> dict[str, str]:
 
 
 app.include_router(crm, prefix="/api/irtyshdev")
+
+
+def public_site_base(request: Request) -> str:
+    configured = os.environ.get("PUBLIC_APP_URL") or os.environ.get("SITE_URL")
+    prefix = (os.environ.get("APP_BASE_PATH") or os.environ.get("BASE_PATH") or "").strip()
+    prefix = f"/{prefix.strip('/')}" if prefix.strip("/") else ""
+    if configured:
+        parsed = urlsplit(configured)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise RuntimeError("PUBLIC_APP_URL or SITE_URL must be an absolute HTTP(S) URL.")
+        path = parsed.path.rstrip("/")
+        if prefix and not path.endswith(prefix):
+            path += prefix
+        return f"{parsed.scheme}://{parsed.netloc}{path}"
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = request.headers.get("x-forwarded-host", request.headers.get("host", request.url.netloc)).split(",")[0].strip()
+    path = request.scope.get("root_path", "").rstrip("/")
+    if prefix and not path.endswith(prefix):
+        path += prefix
+    return f"{scheme}://{host}{path}"
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots_txt(request: Request) -> PlainTextResponse:
+    base = public_site_base(request)
+    site_path = urlsplit(base).path.rstrip("/")
+    blocked = ["/login", "/dashboard", "/inventory", "/bookings", "/clients", "/deals", "/analytics"]
+    lines = ["User-agent: *", f"Allow: {site_path}/", *(f"Disallow: {site_path}{path}" for path in blocked), "Disallow: /api/", f"Sitemap: {base}/sitemap.xml"]
+    return PlainTextResponse("\n".join(lines) + "\n", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap_xml(request: Request) -> Response:
+    from xml.sax.saxutils import escape
+
+    base = public_site_base(request)
+    urls = "".join(f"<url><loc>{escape(base + path if path != '/' else base + '/')}</loc><changefreq>weekly</changefreq></url>" for path in ("/", "/catalog"))
+    xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
+    return Response(xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
+
 app.mount(
     "/api/irtyshdev/media",
-    StaticFiles(directory=str(STATIC_DIR.resolve()), check_dir=False),
+    CachedMediaFiles(directory=str(STATIC_DIR.resolve()), check_dir=False),
     name="crm-media",
 )
 

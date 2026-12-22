@@ -790,6 +790,151 @@ button { color: inherit; }
   .modal-backdrop { padding: 9px; }
 }
 
+/* Local architectural renders and verified floorplan assets */
+.architecture-art > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.project-row {
+  grid-template-columns: 44px 88px minmax(180px, 1.35fr) minmax(120px, 1fr) 94px 20px;
+  gap: 12px;
+}
+.project-row-image {
+  display: block;
+  width: 88px;
+  height: 60px;
+  overflow: hidden;
+  border: 1px solid #d6e0d9;
+  background: #edf2ed;
+}
+.project-row-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.project-supplemental {
+  max-width: 1150px;
+  margin: 22px auto 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(250px, .9fr);
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid #e1e7e3;
+  background: #f7f8f4;
+}
+.project-supplemental > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 235px;
+  object-fit: cover;
+}
+.project-supplemental-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(22px, 4vw, 48px);
+}
+.project-supplemental-copy h3 {
+  margin: 12px 0 8px;
+  color: #192a23;
+  font: 600 clamp(23px, 3vw, 34px)/1.12 var(--app-font-serif);
+  letter-spacing: -.04em;
+}
+.project-supplemental-copy p {
+  max-width: 390px;
+  margin: 0;
+  color: #69776e;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.catalog-card-art::before { display: none; }
+.catalog-card-photo,
+.catalog-photo-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.catalog-card-photo { z-index: 0; object-fit: cover; }
+.catalog-photo-shade {
+  z-index: 1;
+  background: linear-gradient(180deg, rgb(16 28 23 / 48%), transparent 42%, rgb(16 28 23 / 11%));
+  pointer-events: none;
+}
+.catalog-card-art .unit-number {
+  z-index: 2;
+  color: #fff;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 45%);
+}
+.catalog-card-art .badge { z-index: 2; }
+.catalog-card-art .plan-thumb {
+  position: absolute;
+  right: 11px;
+  bottom: 10px;
+  z-index: 2;
+  width: 90px;
+  height: 66px;
+  padding: 3px;
+  object-fit: contain;
+  border: 1px solid rgb(255 255 255 / 88%);
+  background: #fff;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 18%);
+}
+
+.detail-project-photo,
+.detail-plan-preview {
+  margin: 12px 0;
+  overflow: hidden;
+  border: 1px solid #e1e7eb;
+  background: #f5f5f0;
+}
+.detail-project-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.detail-plan-preview img {
+  display: block;
+  width: 100%;
+  max-height: 235px;
+  object-fit: contain;
+  background: #fbfaf6;
+}
+.detail-plan-preview figcaption {
+  padding: 8px 10px;
+  border-top: 1px solid #e1e7eb;
+  color: #718075;
+  font-size: 9px;
+}
+
+@media (max-width: 760px) {
+  .project-row {
+    grid-template-columns: 68px minmax(0, 1fr) 62px 18px;
+    gap: 9px;
+  }
+  .project-index,
+  .project-kind { display: none; }
+  .project-row-image { width: 68px; height: 54px; }
+  .project-stock { padding-right: 0; font-size: 13px; }
+  .project-supplemental { grid-template-columns: 1fr; }
+  .project-supplemental > img { min-height: 190px; max-height: 250px; }
+}
+@media (max-width: 560px) {
+  .project-row { grid-template-columns: 58px minmax(0, 1fr) 18px; }
+  .project-row-image { width: 58px; height: 48px; }
+  .project-stock { display: none; }
+  .project-supplemental-copy { padding: 20px; }
+  .catalog-card-art .plan-thumb { width: 76px; height: 58px; }
+}
+
 /**
  * Using the elevate system.
  * Automatic contrast adjustment.
@@ -900,4 +1045,9 @@ button { color: inherit; }
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
     inset: -1px;
   }
+}
+@media (max-width: 767px) {
+  .button, .nav-login, .side-link { min-height: 44px; }
+  .icon-button { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
+  .table-shell { overflow-x: auto; overscroll-behavior-inline: contain; }
 }

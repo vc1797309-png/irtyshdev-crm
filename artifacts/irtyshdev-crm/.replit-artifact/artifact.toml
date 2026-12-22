@@ -1,0 +1,39 @@
+kind = "web"
+previewPath = "/irtyshdev-crm/"
+title = "ИртышДевелопмент CRM"
+description = "B2B-платформа для девелопера недвижимости в Омске: каталог, шахматка объектов, бронирования, фиксация клиентов, сделки и аналитика для руководителей, менеджеров и риелторов."
+version = "1.0.0"
+id = "artifacts/irtyshdev-crm"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/irtyshdev-crm/" ]
+localPort = 25297
+
+[services.development]
+run = "pnpm --filter @workspace/irtyshdev-crm run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/irtyshdev-crm", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/irtyshdev-crm/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25297"
+BASE_PATH = "/irtyshdev-crm/"
+
+[[services]]
+name = "api"
+paths = [ "/api/irtyshdev", "/health" ]
+localPort = 25298
+
+[services.development]
+run = "cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port 25298"
+
+[services.env]
+PORT = "25298"

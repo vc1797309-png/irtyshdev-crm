@@ -9,7 +9,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 
 def _register_cyrillic_font() -> str:
@@ -42,6 +42,8 @@ def property_offer_pdf(
     down_payment: int,
     monthly_payment: int,
     term_years: int,
+    project_image_path: Path | str | None = None,
+    plan_image_path: Path | str | None = None,
 ) -> bytes:
     font = _register_cyrillic_font()
     buffer = io.BytesIO()
@@ -68,11 +70,22 @@ def property_offer_pdf(
     items: list[object] = [
         Paragraph("ИРТЫШ ДЕВЕЛОПМЕНТ", styles["Normal"]),
         Spacer(1, 24),
+    ]
+    if project_image_path and Path(project_image_path).is_file():
+        items.extend(
+            [
+                Image(str(project_image_path), width=499, height=220, kind="proportional"),
+                Spacer(1, 16),
+            ]
+        )
+    items.extend(
+        [
         Paragraph("Предложение по недвижимости", styles["Title"]),
         Spacer(1, 8),
         Paragraph(f"{project_name} · {project_address}", styles["Normal"]),
         Spacer(1, 20),
-    ]
+        ]
+    )
     type_label = {"apartment": "Квартира", "house": "Дом", "land": "Участок"}.get(property_type, "Объект")
     rows = [
         ["Объект", code],
@@ -120,6 +133,15 @@ def property_offer_pdf(
             Paragraph("Омск · Подробности и условия уточняйте у менеджера отдела продаж.", styles["Normal"]),
         ]
     )
+    if plan_image_path and Path(plan_image_path).is_file():
+        items.extend(
+            [
+                PageBreak(),
+                Paragraph(f"Планировка объекта · {code}", styles["Heading2"]),
+                Spacer(1, 12),
+                Image(str(plan_image_path), width=499, height=540, kind="proportional"),
+            ]
+        )
     doc.build(items)
     return buffer.getvalue()
 
