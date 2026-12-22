@@ -36,19 +36,14 @@ jobs:
         uses: google-github-actions/setup-gcloud@v2
         with:
           project_id: ${{ env.PROJECT_ID }}
-      - name: Build and push image with Cloud Build
+      - name: Configure Artifact Registry
+        run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+      - name: Build and push image
         shell: bash
         run: |
           IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/omskdelivery/${SERVICE}:${GITHUB_SHA}"
-          BUILD_CONFIG="$(mktemp)"
-          cat > "$BUILD_CONFIG" <<'YAML'
-          steps:
-            - name: gcr.io/cloud-builders/docker
-              args: ["build", "--file", "${_DOCKERFILE}", "--tag", "${_IMAGE}", "."]
-          images: ["${_IMAGE}"]
-          YAML
-          gcloud builds submit . --project="$PROJECT_ID" --region="$REGION" --config="$BUILD_CONFIG" --substitutions="_IMAGE=${IMAGE},_DOCKERFILE=${DOCKERFILE}" --quiet
-          rm -f "$BUILD_CONFIG"
+          docker build --file "$DOCKERFILE" --tag "$IMAGE" .
+          docker push "$IMAGE"
           echo "IMAGE=${IMAGE}" >> "$GITHUB_ENV"
       - name: Detect first deployment
         shell: bash
